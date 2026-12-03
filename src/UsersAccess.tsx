@@ -18,12 +18,8 @@ import { EmptyState } from "./EmptyState";
 import { Modal as UIModal } from "./Modal";
 import { Select as UISelect } from "./Select";
 import { LIGHT_SURFACE, LIGHT_TONES, type Tone } from "./palette";
-import {
-  buildDepartmentScopes,
-  type DepartmentCostCenterLink,
-  type DepartmentScopeIndex,
-  type ScopeTopic,
-} from "./departmentScopes";
+import { buildDepartmentScopes, type DepartmentScopeIndex } from "./departmentScopes";
+import { grantSaveError } from "./grantErrors";
 import {
   DEFAULT_AUDIT_CRITERIA,
   sanitizeProfileField,
@@ -104,8 +100,6 @@ const keys = {
   auditHistory: (type: string, id: string) => ["audit", type, id] as const,
   userInfo: () => ["auth", "userinfo"] as const,
   workspaceUsers: () => ["access", "users", "all"] as const,
-  taxonomyTopics: (code: string) => ["headcount", "taxonomies", code, "topics"] as const,
-  departmentMappings: () => ["headcount", "admin", "taxonomy-mappings", "departments"] as const,
 };
 
 // ── API shapes ────────────────────────────────────────────────────────────────
@@ -336,54 +330,6 @@ function useAllEmployees() {
     queryKey: keys.employees(),
     queryFn: () => fetchAllEmployees(httpClient),
     staleTime: 5 * 60_000,
-  });
-}
-
-// A headcount taxonomy's topics (code + display name). A failed read is an
-// empty list: the add-role form then falls back to the codes employees carry.
-function useTaxonomyTopics(taxonomyCode: string) {
-  const { httpClient } = useCtx();
-  return useQuery<ScopeTopic[]>({
-    queryKey: keys.taxonomyTopics(taxonomyCode),
-    queryFn: async () => {
-      try {
-        const data = await httpClient.get<unknown>(
-          `/orcaagents/headcount/taxonomies/${encodeURIComponent(taxonomyCode)}/topics`
-        );
-        const items = Array.isArray(data) ? data : (data as { items?: unknown })?.items;
-        return (Array.isArray(items) ? items : []).flatMap((raw) => {
-          const t = (raw ?? {}) as { code?: unknown; name?: unknown };
-          return typeof t.code === "string" && t.code
-            ? [{ code: t.code, name: typeof t.name === "string" ? t.name : undefined }]
-            : [];
-        });
-      } catch {
-        return [];
-      }
-    },
-    staleTime: 30 * 60_000,
-    retry: false,
-  });
-}
-
-// Which department each cost center belongs to (ADR-0015 taxonomy mappings).
-// Admin-only endpoint — and this whole UI is behind AdminGate.
-function useDepartmentMappings() {
-  const { httpClient } = useCtx();
-  return useQuery<DepartmentCostCenterLink[]>({
-    queryKey: keys.departmentMappings(),
-    queryFn: async () => {
-      try {
-        const data = await httpClient.get<DepartmentCostCenterLink[] | null>(
-          "/orcaagents/headcount/admin/taxonomy-mappings/departments"
-        );
-        return Array.isArray(data) ? data : [];
-      } catch {
-        return [];
-      }
-    },
-    staleTime: 5 * 60_000,
-    retry: false,
   });
 }
 
@@ -1078,23 +1024,10 @@ function UsersPane({
     };
   }, [assignments, employeeMap]);
 
-  // Department + cost center options for the add-role form: real departments,
-  // each with the cost centers that sit under it. A grant is saved per cost
-  // center, and its code must be a `costcenters` topic or the backend rejects
-  // the write — see departmentScopes.ts for the sources and fallbacks.
-  const { data: departmentTopics = [] } = useTaxonomyTopics("departments");
-  const { data: costCenterTopics = [] } = useTaxonomyTopics("costcenters");
-  const { data: departmentMappings = [] } = useDepartmentMappings();
-  const scopeIndex = useMemo(
-    () =>
-      buildDepartmentScopes({
-        mappings: departmentMappings,
-        employees: allEmployees,
-        departments: departmentTopics,
-        costCenters: costCenterTopics,
-      }),
-    [departmentMappings, allEmployees, departmentTopics, costCenterTopics]
-  );
+  // Department + cost center options for the add-role form: the same lists
+  // the Employees page filters by, with each department's cost centers being
+  // the ones its employees are in. See departmentScopes.ts.
+  const scopeIndex = useMemo(() => buildDepartmentScopes(allEmployees), [allEmployees]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -1639,7 +1572,7 @@ function UsersPane({
           try {
             await replaceGrants.mutateAsync({ email: managingEmail, grants: next });
           } catch (err) {
-            setNotice("Failed to update grants — please try again.");
+            setNotice(grantSaveError(err, managingEmail));
             throw err;
           }
         }}
@@ -1651,7 +1584,7 @@ function UsersPane({
 /**
  * The department a grant covers. The service stores a cost-center grant as
  * just the cost center and returns it with an empty departmentCode, so the
- * department comes from the cost center's mapping.
+ * department comes from the department its employees are in.
  */
 function grantDepartment(
   g: { departmentCode?: string; costCenterCode?: string },
@@ -2018,7 +1951,7 @@ function ManageGrantsModal({
                 </label>
                 {availableCCs.length === 0 ? (
                   <p style={{ margin: 0, fontSize: 12, color: LIGHT_SURFACE.ink2 }}>
-                    No cost centers mapped to this department.
+                    No employee in this department has a cost center yet.
                   </p>
                 ) : (
                   <div style={{

@@ -1,33 +1,12 @@
 // Departments and the cost centers under them, for the Users & Access
 // "Add a role" form.
 //
-// Orca models a department as a folder of cost centers (orcaagents ADR-0015):
-// `departments` and `costcenters` are separate taxonomies, and
-// `orca.taxonomy_mappings` puts each cost center under exactly one department.
-// A grant's cost-center code must be a `costcenters` topic code, or the
-// backend rejects the whole write ("unknown topic code").
-//
-// Sources, most authoritative first:
-//   1. the admin mapping list (GET /headcount/admin/taxonomy-mappings/departments)
-//   2. employees' own (departmentCode, costCenterCode) pairs, for cost centers
-//      the mapping doesn't cover yet
-//   3. legacy data only — no mapping and no employee carries a cost center:
-//      department codes shaped "301 - Product - Exec" are cost centers, grouped
-//      under their middle segment ("Product").
-// When the `costcenters` taxonomy could be read, only its codes are offered,
-// so nothing the form offers can be rejected.
-
-export interface ScopeTopic {
-  code: string;
-  name?: string;
-}
-
-export interface DepartmentCostCenterLink {
-  costCenterCode: string;
-  costCenterName?: string;
-  departmentCode: string;
-  departmentName?: string;
-}
+// The lists are the same ones the host's Employees page filters by: every
+// department an employee belongs to, and every cost center an employee is
+// in. A department's cost centers are the ones its employees are in, so the
+// cost-center list narrows to the department picked. Codes are shown as they
+// are stored ("Engineering", "102 - Marketing - Performance"), exactly as the
+// Employees page shows them.
 
 export interface ScopeEmployee {
   departmentCode?: string;
@@ -49,83 +28,48 @@ export interface DepartmentScopeIndex {
   departmentLabel: (code: string) => string;
   /** Label for a cost-center code; the code itself when unknown. */
   costCenterLabel: (code: string) => string;
-  /** The department a cost center sits under, or "" when unknown. */
+  /**
+   * The department a cost center sits under: the one most of its employees
+   * are in, or "" when no employee is in it.
+   */
   departmentOf: (costCenterCode: string) => string;
 }
 
 const trim = (v: string | null | undefined) => (v ?? "").trim();
+const byCode = (a: string, b: string) => a.localeCompare(b);
 
-/** "301 - Product - Exec" → "Product". Codes without the shape map to themselves. */
-export function legacyDepartmentName(code: string): string {
-  const parts = code.split(" - ");
-  return trim(parts.length >= 2 ? parts[1] : code);
-}
-
-export function buildDepartmentScopes({
-  mappings = [],
-  employees = [],
-  departments = [],
-  costCenters = [],
-}: {
-  mappings?: DepartmentCostCenterLink[];
-  employees?: ScopeEmployee[];
-  departments?: ScopeTopic[];
-  costCenters?: ScopeTopic[];
-}): DepartmentScopeIndex {
-  const deptNames = new Map<string, string>();
-  const ccNames = new Map<string, string>();
-  for (const t of departments) if (trim(t.code) && trim(t.name)) deptNames.set(t.code, trim(t.name));
-  for (const t of costCenters) if (trim(t.code) && trim(t.name)) ccNames.set(t.code, trim(t.name));
-
-  const knownCCs = new Set(costCenters.map((t) => t.code).filter(Boolean));
-  const isKnownCC = (code: string) => knownCCs.size === 0 || knownCCs.has(code);
-
-  const deptOfCC = new Map<string, string>();
-  for (const m of mappings) {
-    const cc = trim(m.costCenterCode);
-    const dept = trim(m.departmentCode);
-    if (!cc || !dept || deptOfCC.has(cc)) continue;
-    deptOfCC.set(cc, dept);
-    if (trim(m.costCenterName) && !ccNames.has(cc)) ccNames.set(cc, trim(m.costCenterName));
-    if (trim(m.departmentName) && !deptNames.has(dept)) deptNames.set(dept, trim(m.departmentName));
-  }
-
-  const employeesCarryCC = employees.some((e) => trim(e.costCenterCode));
+export function buildDepartmentScopes(employees: ScopeEmployee[]): DepartmentScopeIndex {
+  // department → cost center → number of employees in both
+  const counts = new Map<string, Map<string, number>>();
   for (const e of employees) {
-    const cc = trim(e.costCenterCode);
     const dept = trim(e.departmentCode);
-    if (cc && dept && !deptOfCC.has(cc) && isKnownCC(cc)) deptOfCC.set(cc, dept);
+    if (!dept) continue;
+    const ccs = counts.get(dept) ?? new Map<string, number>();
+    counts.set(dept, ccs);
+    const cc = trim(e.costCenterCode);
+    if (cc) ccs.set(cc, (ccs.get(cc) ?? 0) + 1);
   }
 
-  if (deptOfCC.size === 0 && !employeesCarryCC) {
-    for (const e of employees) {
-      const full = trim(e.departmentCode);
-      const dept = legacyDepartmentName(full);
-      if (full && dept && !deptOfCC.has(full) && isKnownCC(full)) deptOfCC.set(full, dept);
+  const deptOfCC = new Map<string, { dept: string; n: number }>();
+  for (const [dept, ccs] of counts) {
+    for (const [cc, n] of ccs) {
+      const best = deptOfCC.get(cc);
+      if (!best || n > best.n || (n === best.n && dept.localeCompare(best.dept) < 0)) {
+        deptOfCC.set(cc, { dept, n });
+      }
     }
   }
 
-  const departmentLabel = (code: string) => deptNames.get(code) ?? code;
-  const costCenterLabel = (code: string) => ccNames.get(code) ?? code;
-  const byLabel = (a: ScopeOption, b: ScopeOption) =>
-    a.label.localeCompare(b.label) || a.code.localeCompare(b.code);
-
-  const grouped = new Map<string, ScopeOption[]>();
-  for (const [cc, dept] of deptOfCC) {
-    const list = grouped.get(dept) ?? [];
-    list.push({ code: cc, label: costCenterLabel(cc) });
-    grouped.set(dept, list);
-  }
-  const scopes: DepartmentScope[] = [...grouped].map(([code, ccs]) => ({
+  const departments: DepartmentScope[] = [...counts.keys()].sort(byCode).map((code) => ({
     code,
-    label: departmentLabel(code),
-    costCenters: ccs.sort(byLabel),
+    label: code,
+    costCenters: [...counts.get(code)!.keys()].sort(byCode).map((cc) => ({ code: cc, label: cc })),
   }));
 
   return {
-    departments: scopes.sort(byLabel),
-    departmentLabel,
-    costCenterLabel,
-    departmentOf: (cc: string) => deptOfCC.get(cc) ?? "",
+    departments,
+    departmentLabel: (code) => code,
+    costCenterLabel: (code) => code,
+    departmentOf: (cc) => deptOfCC.get(cc)?.dept ?? "",
   };
 }
