@@ -1,12 +1,17 @@
 // Departments and the cost centers under them, for the Users & Access
 // "Add a role" form.
 //
-// The lists are the same ones the host's Employees page filters by: every
-// department an employee belongs to, and every cost center an employee is
-// in. A department's cost centers are the ones its employees are in, so the
-// cost-center list narrows to the department picked. Codes are shown as they
-// are stored ("Engineering", "102 - Marketing - Performance"), exactly as the
-// Employees page shows them.
+// Built from the employee roster, like the host's Employees page filters:
+// the departments employees are in, and for each, the cost centers its
+// employees are in, so the cost-center list narrows to the department picked.
+//
+// Workspaces hold two shapes of employee data:
+//   - department "Marketing", cost center "102 - Marketing - Performance"
+//   - legacy: department "101 - Marketing - Exec", which is really a cost
+//     center, often with no cost center of its own
+// A department code shaped like a cost center ("NNN - Name - …") is read as
+// that cost center, under the department its name gives ("Marketing"), so
+// either shape lists each department once with its cost centers under it.
 
 export interface ScopeEmployee {
   departmentCode?: string;
@@ -36,18 +41,40 @@ export interface DepartmentScopeIndex {
 }
 
 const trim = (v: string | null | undefined) => (v ?? "").trim();
+
+/** "101 - Marketing - Exec": a cost center's code. */
+const COST_CENTER_SHAPE = /^\d+\s*-\s*\S/;
+
+/** "101 - Marketing - Exec" → "Marketing"; "201 - Engineering" → "Engineering". */
+export function departmentNameOf(costCenterCode: string): string {
+  const parts = costCenterCode.split(/\s+-\s+/);
+  return trim(parts.length >= 2 ? parts[1] : costCenterCode);
+}
+
+/** One employee's department and cost center, with the legacy shape unfolded. */
+export function employeeScope(e: ScopeEmployee): { department: string; costCenter: string } {
+  let department = trim(e.departmentCode);
+  let costCenter = trim(e.costCenterCode);
+  if (COST_CENTER_SHAPE.test(department)) {
+    costCenter ||= department;
+    department = departmentNameOf(department);
+  }
+  // A "cost center" that only repeats the department isn't one.
+  if (costCenter.toLowerCase() === department.toLowerCase()) costCenter = "";
+  return { department, costCenter };
+}
+
 const byCode = (a: string, b: string) => a.localeCompare(b);
 
 export function buildDepartmentScopes(employees: ScopeEmployee[]): DepartmentScopeIndex {
   // department → cost center → number of employees in both
   const counts = new Map<string, Map<string, number>>();
   for (const e of employees) {
-    const dept = trim(e.departmentCode);
-    if (!dept) continue;
-    const ccs = counts.get(dept) ?? new Map<string, number>();
-    counts.set(dept, ccs);
-    const cc = trim(e.costCenterCode);
-    if (cc) ccs.set(cc, (ccs.get(cc) ?? 0) + 1);
+    const { department, costCenter } = employeeScope(e);
+    if (!department) continue;
+    const ccs = counts.get(department) ?? new Map<string, number>();
+    counts.set(department, ccs);
+    if (costCenter) ccs.set(costCenter, (ccs.get(costCenter) ?? 0) + 1);
   }
 
   const deptOfCC = new Map<string, { dept: string; n: number }>();

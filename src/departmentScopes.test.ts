@@ -41,6 +41,25 @@ describe("buildDepartmentScopes", () => {
     expect(idx.departmentOf("unknown")).toBe("");
   });
 
+  it("reads a cost-center-shaped department as that cost center, under its department", () => {
+    // Legacy workspaces: departmentCode holds the cost center itself.
+    const idx = buildDepartmentScopes([
+      { departmentCode: "101 - Marketing - Exec" },
+      { departmentCode: "102 - Marketing - Performance", costCenterCode: "102 - Marketing - Performance" },
+      { departmentCode: "201 - Engineering", costCenterCode: "" },
+    ]);
+    expect(summary(idx)).toEqual([
+      ["Engineering", ["201 - Engineering"]],
+      ["Marketing", ["101 - Marketing - Exec", "102 - Marketing - Performance"]],
+    ]);
+    expect(idx.departmentOf("101 - Marketing - Exec")).toBe("Marketing");
+  });
+
+  it("never lists a department as its own cost center", () => {
+    const idx = buildDepartmentScopes([{ departmentCode: "Marketing", costCenterCode: "Marketing" }]);
+    expect(summary(idx)).toEqual([["Marketing", []]]);
+  });
+
   it("trims codes and ignores blanks", () => {
     const idx = buildDepartmentScopes([{ departmentCode: "  Product ", costCenterCode: " 301 - Product " }]);
     expect(summary(idx)).toEqual([["Product", ["301 - Product"]]]);
