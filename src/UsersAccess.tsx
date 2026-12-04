@@ -18,6 +18,8 @@ import { EmptyState } from "./EmptyState";
 import { Modal as UIModal } from "./Modal";
 import { Select as UISelect } from "./Select";
 import { LIGHT_SURFACE, LIGHT_TONES, type Tone } from "./palette";
+import { buildDepartmentScopes, type DepartmentScopeIndex } from "./departmentScopes";
+import { grantSaveError } from "./grantErrors";
 import {
   DEFAULT_AUDIT_CRITERIA,
   sanitizeProfileField,
@@ -1022,59 +1024,10 @@ function UsersPane({
     };
   }, [assignments, employeeMap]);
 
-  // Department + cost center options for the add-role form.
-  //
-  // Your data doesn't have a separate departments master table. Instead,
-  // employees.department_code holds values like "301 - Product - Exec",
-  // where "Product" is the semantic department. We derive the department
-  // dropdown by parsing the middle segment of each distinct code, and the
-  // cost-center dropdown by grouping the full codes under their parsed dept.
-  //
-  // So for a user, picking Dept = "Product" shows CCs:
-  //   301 - Product - Exec
-  //   302 - Product - Design
-  //   ...
-  //   305 - Product - SEO
-  //
-  // Picking 0 CCs means "all CCs in Product" — on save we expand to N grants
-  // (one per CC in that dept) so every grant row references a real dept code
-  // that ReBAC can resolve back to employees.
-  const parseDept = (code: string): string => {
-    const parts = code.split(" - ");
-    const name = (parts.length >= 2 ? parts[1] : code).trim();
-    // Any malformed/empty department degenerates to a sentinel so the dropdown
-    // filter and the grouping below drop these rows instead of collecting them
-    // under an invisible "" bucket.
-    return name || "";
-  };
-
-  const allDeptCodes = useMemo(
-    () =>
-      [...new Set(allEmployees.map((e) => e.departmentCode ?? "").filter(Boolean))].sort(
-        (a, b) => a.localeCompare(b)
-      ),
-    [allEmployees]
-  );
-
-  const costCentersByDept = useMemo(() => {
-    const m = new Map<string, string[]>();
-    for (const full of allDeptCodes) {
-      const dept = parseDept(full);
-      // Guard: an empty parsed department name becomes an invisible dropdown
-      // entry, so skip it. The original full code is still available on the
-      // grant row itself.
-      if (!dept) continue;
-      const list = m.get(dept);
-      if (list) list.push(full); else m.set(dept, [full]);
-    }
-    for (const list of m.values()) list.sort((a, b) => a.localeCompare(b));
-    return m;
-  }, [allDeptCodes]);
-
-  const departmentOptions = useMemo(
-    () => [...costCentersByDept.keys()].sort((a, b) => a.localeCompare(b)),
-    [costCentersByDept]
-  );
+  // Department + cost center options for the add-role form: the same lists
+  // the Employees page filters by, with each department's cost centers being
+  // the ones its employees are in. See departmentScopes.ts.
+  const scopeIndex = useMemo(() => buildDepartmentScopes(allEmployees), [allEmployees]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -1424,6 +1377,7 @@ function UsersPane({
                       <GrantsSummary
                         grants={grants}
                         allRoles={[...hrRoles, ...appOnlyRoles, ...customRoles]}
+                        departmentOf={scopeIndex.departmentOf}
                       />
                     </div>
                     <div style={{ flexShrink: 0 }}>
@@ -1611,21 +1565,32 @@ function UsersPane({
             : []
         }
         allRoles={[...hrRoles, ...appOnlyRoles, ...customRoles]}
-        departmentOptions={departmentOptions}
-        costCentersByDept={costCentersByDept}
+        scopes={scopeIndex}
         pending={replaceGrants.isPending}
         onReplace={async (next) => {
           if (!managingEmail) return;
           try {
             await replaceGrants.mutateAsync({ email: managingEmail, grants: next });
           } catch (err) {
-            setNotice("Failed to update grants — please try again.");
+            setNotice(grantSaveError(err, managingEmail));
             throw err;
           }
         }}
       />
     </div>
   );
+}
+
+/**
+ * The department a grant covers. The service stores a cost-center grant as
+ * just the cost center and returns it with an empty departmentCode, so the
+ * department comes from the department its employees are in.
+ */
+function grantDepartment(
+  g: { departmentCode?: string; costCenterCode?: string },
+  departmentOf: (costCenterCode: string) => string
+): string {
+  return g.departmentCode || (g.costCenterCode ? departmentOf(g.costCenterCode) : "");
 }
 
 // ── GrantsSummary ─────────────────────────────────────────────────────────────
@@ -1636,9 +1601,12 @@ function UsersPane({
 function GrantsSummary({
   grants,
   allRoles,
+  departmentOf,
 }: {
   grants: UserAppRoleGrantRow[];
   allRoles: { code: string; label: string }[];
+  /** Department of a cost center: the service returns cost-center grants without one. */
+  departmentOf: (costCenterCode: string) => string;
 }) {
   const roleLabel = (code: string) =>
     allRoles.find((r) => r.code === code)?.label ?? code;
@@ -1652,7 +1620,7 @@ function GrantsSummary({
   const deptSet = new Set<string>();
   for (const g of grants) {
     roleCounts.set(g.roleCode, (roleCounts.get(g.roleCode) ?? 0) + 1);
-    deptSet.add(g.departmentCode ?? "");
+    deptSet.add(grantDepartment(g, departmentOf));
   }
   const topRoles = [...roleCounts.entries()]
     .sort((a, b) => b[1] - a[1])
@@ -1693,8 +1661,7 @@ function ManageGrantsModal({
   userLabel,
   grants,
   allRoles,
-  departmentOptions,
-  costCentersByDept,
+  scopes,
   pending,
   onReplace,
 }: {
@@ -1704,8 +1671,8 @@ function ManageGrantsModal({
   userLabel: string;
   grants: UserAppRoleGrantRow[];
   allRoles: { code: string; label: string }[];
-  departmentOptions: string[];
-  costCentersByDept: Map<string, string[]>;
+  /** Departments and the cost centers under each. */
+  scopes: DepartmentScopeIndex;
   pending: boolean;
   onReplace: (next: UserAppRoleGrant[]) => Promise<void>;
 }) {
@@ -1726,7 +1693,12 @@ function ManageGrantsModal({
       costCenterCode: g.costCenterCode ?? WILDCARD_SCOPE,
     }));
 
-  const availableCCs = costCentersByDept.get(newDept) ?? [];
+  const newDeptScope = scopes.departments.find((d) => d.code === newDept);
+  const newDeptLabel = newDeptScope?.label ?? newDept;
+  const availableCCs = useMemo(
+    () => newDeptScope?.costCenters.map((c) => c.code) ?? [],
+    [newDeptScope]
+  );
 
   const toggleCC = (cc: string) =>
     setNewCostCenters((prev) => {
@@ -1736,14 +1708,16 @@ function ManageGrantsModal({
       return next;
     });
 
-  const removeGrant = (role: string, dept: string, cc: string): Promise<void> => {
+  // The exact stored row: its departmentCode may be empty even when the list
+  // shows it under a department, so match on what the service returned.
+  const removeGrant = (target: UserAppRoleGrantRow): Promise<void> => {
     const next = grants
       .filter(
         (g) =>
           !(
-            g.roleCode === role &&
-            (g.departmentCode ?? "") === dept &&
-            (g.costCenterCode ?? "") === cc
+            g.roleCode === target.roleCode &&
+            (g.departmentCode ?? "") === (target.departmentCode ?? "") &&
+            (g.costCenterCode ?? "") === (target.costCenterCode ?? "")
           )
       );
     return onReplace(toGrants(next));
@@ -1760,8 +1734,12 @@ function ManageGrantsModal({
       departmentCode: newDept,
       costCenterCode: cc,
     }));
+    // The service keys a grant by its narrowest scope: a cost center, if set,
+    // regardless of department (it echoes those back with an empty one).
     const dedupeKey = (g: UserAppRoleGrant) =>
-      `${g.roleCode}|${g.departmentCode}|${g.costCenterCode}`;
+      g.costCenterCode
+        ? `${g.roleCode}|cc|${g.costCenterCode}`
+        : `${g.roleCode}|dept|${g.departmentCode}`;
     const seen = new Set(existing.map(dedupeKey));
     const next = [...existing];
     for (const a of additions) {
@@ -1789,34 +1767,38 @@ function ManageGrantsModal({
     key: string;
     roleCode: string;
     departmentCode: string;
-    costCenters: string[];
+    departmentLabel: string;
+    grants: UserAppRoleGrantRow[];
   }
   const groups: GrantGroup[] = useMemo(() => {
     const m = new Map<string, GrantGroup>();
     for (const g of grants) {
-      const dept = g.departmentCode ?? "";
+      const dept = grantDepartment(g, scopes.departmentOf);
       const key = `${g.roleCode}|${dept}`;
       const existing = m.get(key);
       if (existing) {
-        existing.costCenters.push(g.costCenterCode ?? "");
+        existing.grants.push(g);
       } else {
         m.set(key, {
           key,
           roleCode: g.roleCode,
           departmentCode: dept,
-          costCenters: [g.costCenterCode ?? ""],
+          departmentLabel: dept ? scopes.departmentLabel(dept) : "",
+          grants: [g],
         });
       }
     }
+    const ccLabel = (g: UserAppRoleGrantRow) =>
+      g.costCenterCode ? scopes.costCenterLabel(g.costCenterCode) : "";
     for (const group of m.values()) {
-      group.costCenters.sort((a, b) => a.localeCompare(b));
+      group.grants.sort((a, b) => ccLabel(a).localeCompare(ccLabel(b)));
     }
     return [...m.values()].sort((a, b) =>
       a.roleCode === b.roleCode
-        ? a.departmentCode.localeCompare(b.departmentCode)
+        ? a.departmentLabel.localeCompare(b.departmentLabel)
         : a.roleCode.localeCompare(b.roleCode)
     );
-  }, [grants]);
+  }, [grants, scopes]);
 
   const sectionHeading: CSSProperties = {
     margin: "0 0 8px",
@@ -1896,23 +1878,24 @@ function ManageGrantsModal({
                         {roleLabel(group.roleCode)}
                       </UIChip>
                       <span style={{ color: LIGHT_SURFACE.ink2 }}>·</span>
-                      <span>{group.departmentCode || "(no dept)"}</span>
+                      <span>
+                        {group.departmentLabel ||
+                          (group.grants.some((g) => g.costCenterCode) ? "Other cost centers" : "All departments")}
+                      </span>
                     </div>
                   </div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                    {group.costCenters.map((cc) => (
+                    {group.grants.map((g) => (
                       <UIChip
-                        key={cc}
+                        key={`${g.departmentCode ?? ""}|${g.costCenterCode ?? ""}`}
                         tone="neutral"
                         size="sm"
                         variant="dot"
-                        onDelete={
-                          pending
-                            ? undefined
-                            : () => removeGrant(group.roleCode, group.departmentCode, cc)
-                        }
+                        onDelete={pending ? undefined : () => removeGrant(g)}
                       >
-                        {cc || "all cost centers"}
+                        {g.costCenterCode
+                          ? scopes.costCenterLabel(g.costCenterCode)
+                          : "all cost centers"}
                       </UIChip>
                     ))}
                   </div>
@@ -1951,7 +1934,7 @@ function ManageGrantsModal({
                   setNewCostCenters(new Set());
                 }}
                 placeholder="Choose a department…"
-                options={departmentOptions.map((d) => ({ value: d, label: d }))}
+                options={scopes.departments.map((d) => ({ value: d.code, label: d.label }))}
               />
             </div>
 
@@ -1964,11 +1947,11 @@ function ManageGrantsModal({
                   fontWeight: 600,
                   color: LIGHT_SURFACE.ink,
                 }}>
-                  Cost centers in {newDept}
+                  Cost centers in {newDeptLabel}
                 </label>
                 {availableCCs.length === 0 ? (
                   <p style={{ margin: 0, fontSize: 12, color: LIGHT_SURFACE.ink2 }}>
-                    No cost centers mapped to this department.
+                    No employee in this department has a cost center yet.
                   </p>
                 ) : (
                   <div style={{
@@ -2003,7 +1986,7 @@ function ManageGrantsModal({
                         }}
                       >
                         <span style={{ fontSize: 12, fontWeight: 600 }}>
-                          All cost centers in {newDept}
+                          All cost centers in {newDeptLabel}
                         </span>
                         <span style={{ marginLeft: 6, fontSize: 11, color: LIGHT_SURFACE.ink2 }}>
                           ({availableCCs.length})
@@ -2015,14 +1998,14 @@ function ManageGrantsModal({
                         value={[...newCostCenters]}
                         style={{ display: "flex", flexDirection: "column", gap: 4 }}
                       >
-                        {availableCCs.map((cc) => (
+                        {(newDeptScope?.costCenters ?? []).map((cc) => (
                           <Checkbox
-                            key={cc}
-                            value={cc}
-                            checked={newCostCenters.has(cc)}
-                            onChange={() => toggleCC(cc)}
+                            key={cc.code}
+                            value={cc.code}
+                            checked={newCostCenters.has(cc.code)}
+                            onChange={() => toggleCC(cc.code)}
                           >
-                            <span style={{ fontSize: 12 }}>{cc}</span>
+                            <span style={{ fontSize: 12 }}>{cc.label}</span>
                           </Checkbox>
                         ))}
                       </Checkbox.Group>
