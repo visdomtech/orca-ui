@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.4](https://github.com/visdomtech/orca-ui/compare/v1.4.3...v1.4.4) (2026-12-04)
+
+
+### Bug Fixes
+
+* **users-access:** offer real cost centers under each department when adding a role ([#32](https://github.com/visdomtech/orca-ui/issues/32)) ([be0c3a9](https://github.com/visdomtech/orca-ui/commit/be0c3a9768e7ed950d6f0a024d0dc68cae976c2f))
+
 ## [1.4.3](https://github.com/visdomtech/orca-ui/compare/v1.4.2...v1.4.3) (2026-11-25)
 
 
