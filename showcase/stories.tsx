@@ -22,7 +22,7 @@ import {
   CollapsibleBanner,
   CommentThread,
   DashboardShell,
-  ColumnPicker,
+  ColumnEditBar,
   DataTable,
   DateRangePicker,
   DetailLayout,
@@ -77,6 +77,7 @@ import {
   type Citation,
   type DataTableColumn,
   type DateRange,
+  useColumnEditor,
   type EmployeeDrawerSection,
   type FilterSpec,
   type FilterState,
@@ -280,10 +281,11 @@ export function ButtonStory() {
   return (
     <StoryPanel
       title="Button"
-      description="5 variants × 3 sizes, leading/trailing icon slots, loading state (disables + spinner)."
+      description="6 variants × 3 sizes, leading/trailing icon slots, loading state (disables + spinner)."
     >
       <Variant label="Variants">
         <Button variant="primary">Primary</Button>
+        <Button variant="soft">Soft</Button>
         <Button variant="secondary">Secondary</Button>
         <Button variant="ghost">Ghost</Button>
         <Button variant="danger">Danger</Button>
@@ -847,6 +849,15 @@ export function DashboardShellStory() {
       title="DashboardShell"
       description="Canonical KPI row + filter row + content, with optional right secondary rail."
     >
+      <Variant label="Compact KPI strip">
+        <Stack direction="row" spacing={1}>
+          <KpiTile size="sm" label="Headcount" value="488" />
+          <KpiTile size="sm" label="FTE" value="392.8" delta={{ value: "+2", direction: "up" }} />
+          <KpiTile size="sm" label="Layers" value="7" onClick={() => undefined} />
+          <KpiTile size="sm" label="Open roles" value="3" />
+          <KpiTile size="sm" label="Plain" value="12" active onClick={() => undefined} hint="Active tile" />
+        </Stack>
+      </Variant>
       <Variant label="With KPIs + filters + secondary">
         <DashboardShell
           kpis={
@@ -1135,6 +1146,11 @@ export function DataTableStory() {
   const [pageSize, setPageSize] = useState(5);
   const [rows, setRows] = useState<Row[]>(SEED_ROWS);
   const [shownColumns, setShownColumns] = useState<string[]>(["name", "dept", "comp", "status"]);
+  const columnEditor = useColumnEditor({
+    value: shownColumns,
+    defaultValue: ["name", "dept", "comp", "status"],
+    onSave: setShownColumns,
+  });
 
   const sortedRows = (() => {
     if (!sort) return rows;
@@ -1216,21 +1232,26 @@ export function DataTableStory() {
           </Typography>
         </Box>
       </Variant>
-      <Variant label="Configurable columns (ColumnPicker)">
+      <Variant label="Configurable columns (edit mode)">
         <Box sx={{ width: "100%" }}>
           <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}>
-            <ColumnPicker
-              columns={[...columns, ...extraColumns]}
-              value={shownColumns}
-              onChange={setShownColumns}
-              note="Applies to everyone in this workspace"
-            />
+            {columnEditor.editing ? (
+              <ColumnEditBar
+                editor={columnEditor}
+                note="Applies to everyone in this workspace"
+              />
+            ) : (
+              <Button variant="soft" size="sm" onClick={columnEditor.start}>
+                Edit
+              </Button>
+            )}
           </Box>
           <DataTable<Row>
             data={rows.slice(0, 5)}
             columns={[...columns, ...extraColumns]}
             rowKey={(r) => r.id}
-            visibleColumnIds={shownColumns}
+            visibleColumnIds={columnEditor.visibleColumnIds}
+            columnEditing={columnEditor.editing ? { onChange: columnEditor.setDraft } : undefined}
           />
           <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 1 }}>
             Shown: {shownColumns.join(", ")}. Name is required; Employee ID starts hidden. In an app, keep the

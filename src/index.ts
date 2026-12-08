@@ -95,7 +95,14 @@ export type { DashboardShellProps } from "./DashboardShell";
 // Bucket 3 — Data display
 export type { ChartTone } from "./_chartTones";
 export { KpiTile, KpiRow } from "./KpiTile";
-export type { KpiTileProps, KpiRowProps, KpiDelta, KpiDeltaDirection, KpiDeltaTone } from "./KpiTile";
+export type {
+  KpiTileProps,
+  KpiTileSize,
+  KpiRowProps,
+  KpiDelta,
+  KpiDeltaDirection,
+  KpiDeltaTone,
+} from "./KpiTile";
 export { Sparkline } from "./Sparkline";
 export type { SparklineProps } from "./Sparkline";
 export { TrendChart } from "./TrendChart";
@@ -118,13 +125,19 @@ export type {
   SortDirection,
   SelectionMode,
   PaginationState,
+  DataTableColumnEditing,
 } from "./DataTable";
-export { ColumnPicker } from "./ColumnPicker";
-export type { ColumnPickerProps, ColumnPickerColumn } from "./ColumnPicker";
+export { ColumnEditBar } from "./ColumnEditBar";
+export type { ColumnEditBarProps } from "./ColumnEditBar";
+export { useColumnEditor } from "./useColumnEditor";
+export type { ColumnEditor, UseColumnEditorOptions } from "./useColumnEditor";
 export {
   defaultColumnIds,
   resolveColumnIds,
   sameColumnIds,
+  moveColumnId,
+  shiftColumnId,
+  canRemoveColumn,
   workspaceTableColumnsStore,
   memoryTableColumnsStore,
 } from "./tableColumns";

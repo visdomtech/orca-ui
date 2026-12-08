@@ -9,7 +9,7 @@ export interface ColumnDescriptor {
   id: string;
   /** false: always shown, cannot be hidden (e.g. the row's name). Default true. */
   hideable?: boolean;
-  /** true: offered in the column picker but not shown until someone adds it. */
+  /** true: offered in the column editor but not shown until someone adds it. */
   defaultHidden?: boolean;
 }
 
@@ -55,6 +55,48 @@ export function resolveColumnIds(
 /** Same ids in the same order. */
 export function sameColumnIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id, index) => id === b[index]);
+}
+
+// ─── editing ─────────────────────────────────────────────────────────────────
+
+/**
+ * Moves `id` next to `targetId`: before it, or after it with `side: "after"`.
+ * Unknown ids, or dropping a column on itself, return the list unchanged.
+ */
+export function moveColumnId(
+  ids: readonly string[],
+  id: string,
+  targetId: string,
+  side: "before" | "after" = "before",
+): string[] {
+  if (id === targetId || !ids.includes(id) || !ids.includes(targetId)) return [...ids];
+  const rest = ids.filter((x) => x !== id);
+  const at = rest.indexOf(targetId) + (side === "after" ? 1 : 0);
+  rest.splice(at, 0, id);
+  return rest;
+}
+
+/** Moves `id` one place left (-1) or right (+1); stays put at either end. */
+export function shiftColumnId(ids: readonly string[], id: string, step: -1 | 1): string[] {
+  const from = ids.indexOf(id);
+  const to = from + step;
+  if (from === -1 || to < 0 || to >= ids.length) return [...ids];
+  const out = [...ids];
+  [out[from], out[to]] = [out[to], out[from]];
+  return out;
+}
+
+/**
+ * Whether `id` may be removed from `ids`: it must be shown, hideable, and not
+ * the last column left.
+ */
+export function canRemoveColumn(
+  columns: readonly ColumnDescriptor[],
+  ids: readonly string[],
+  id: string,
+): boolean {
+  if (!ids.includes(id) || ids.length <= 1) return false;
+  return columns.find((c) => c.id === id)?.hideable !== false;
 }
 
 // ─── stores ──────────────────────────────────────────────────────────────────

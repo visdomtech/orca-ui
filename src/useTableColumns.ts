@@ -8,16 +8,16 @@ export interface UseTableColumnsOptions {
   store: TableColumnsStore;
   /** Stable id for this table within the app, e.g. "roster". Letters, digits, "-" and "_". */
   tableId: string;
-  /** Every column the table can show — the catalog the picker offers. */
+  /** Every column the table can show — the catalog the column editor offers. */
   columns: readonly ColumnDescriptor[];
   /** false: skip loading and use the defaults (e.g. while the store is not known yet). */
   enabled?: boolean;
 }
 
 export interface UseTableColumnsResult {
-  /** Columns to show, in order — pass to DataTable's visibleColumnIds and ColumnPicker's value. */
+  /** Columns to show, in order — pass to DataTable's visibleColumnIds and useColumnEditor's value. */
   visibleColumnIds: string[];
-  /** The catalog defaults — pass to ColumnPicker's defaultValue. */
+  /** The catalog defaults — pass to useColumnEditor's defaultValue. */
   defaultColumnIds: string[];
   /** True once a configuration has been saved for this table. */
   configured: boolean;

@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  canRemoveColumn,
   defaultColumnIds,
   memoryTableColumnsStore,
+  moveColumnId,
   resolveColumnIds,
   sameColumnIds,
+  shiftColumnId,
   workspaceTableColumnsStore,
   type ColumnDescriptor,
 } from "./tableColumns";
@@ -113,5 +116,35 @@ describe("memoryTableColumnsStore", () => {
     await store.save("roster", ids);
     ids.push("mutated");
     expect(await store.load("roster")).toEqual(["name", "title"]);
+  });
+});
+
+describe("column editing helpers", () => {
+  const ids = ["name", "title", "department", "email"];
+
+  it("moves a column before or after another", () => {
+    expect(moveColumnId(ids, "email", "title")).toEqual(["name", "email", "title", "department"]);
+    expect(moveColumnId(ids, "name", "department", "after")).toEqual(["title", "department", "name", "email"]);
+    expect(moveColumnId(ids, "title", "email", "after")).toEqual(["name", "department", "email", "title"]);
+  });
+
+  it("leaves the list alone for a self-drop or unknown ids", () => {
+    expect(moveColumnId(ids, "title", "title")).toEqual(ids);
+    expect(moveColumnId(ids, "missing", "title")).toEqual(ids);
+    expect(moveColumnId(ids, "title", "missing")).toEqual(ids);
+  });
+
+  it("shifts a column one place and stops at the ends", () => {
+    expect(shiftColumnId(ids, "title", 1)).toEqual(["name", "department", "title", "email"]);
+    expect(shiftColumnId(ids, "title", -1)).toEqual(["title", "name", "department", "email"]);
+    expect(shiftColumnId(ids, "name", -1)).toEqual(ids);
+    expect(shiftColumnId(ids, "email", 1)).toEqual(ids);
+  });
+
+  it("only removes shown, hideable columns and never the last one", () => {
+    expect(canRemoveColumn(catalog, ids, "title")).toBe(true);
+    expect(canRemoveColumn(catalog, ids, "name")).toBe(false);
+    expect(canRemoveColumn(catalog, ["name", "title"], "location")).toBe(false);
+    expect(canRemoveColumn(catalog, ["title"], "title")).toBe(false);
   });
 });

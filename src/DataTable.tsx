@@ -1,8 +1,10 @@
-import { Empty, Table } from "antd";
+import { HolderOutlined, LockOutlined, MinusCircleFilled, PlusOutlined } from "@ant-design/icons";
+import { Empty, Select, Table, theme, type RefSelectProps } from "antd";
 import type { ColumnType, SortOrder } from "antd/es/table/interface";
-import { useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 
-import { resolveColumnIds } from "./tableColumns";
+import { Button } from "./Button";
+import { canRemoveColumn, moveColumnId, resolveColumnIds, shiftColumnId } from "./tableColumns";
 
 export interface DataTableColumn<T> {
   id: string;
@@ -13,12 +15,18 @@ export interface DataTableColumn<T> {
   renderEditor?: (row: T, commit: () => void, cancel: () => void) => ReactNode;
   width?: number | string;
   align?: "left" | "center" | "right";
-  /** Plain-text name for the column picker when `header` is not a string. */
+  /** Plain-text name for the column editor when `header` is not a string. */
   label?: string;
-  /** false: always shown; the column picker cannot hide it. Default true. */
+  /** false: always shown; the column editor cannot remove it. Default true. */
   hideable?: boolean;
-  /** true: available in the column picker but hidden until added. */
+  /** true: offered in the column editor but hidden until added. */
   defaultHidden?: boolean;
+}
+
+/** Column edit mode: headers can be removed and moved. See useColumnEditor. */
+export interface DataTableColumnEditing {
+  /** The new ordered column ids after a remove or a move. */
+  onChange: (columnIds: string[]) => void;
 }
 
 export type SortDirection = "asc" | "desc";
@@ -59,12 +67,33 @@ export interface DataTableProps<T> {
   pagination?: PaginationState;
 
   /**
-   * Columns to show, in order (from ColumnPicker / useTableColumns). Unknown
+   * Columns to show, in order (from useTableColumns / useColumnEditor). Unknown
    * ids are ignored and `hideable: false` columns are always kept. Omitted:
    * every column except those marked `defaultHidden`, in `columns` order.
    */
   visibleColumnIds?: readonly string[];
+
+  /**
+   * Puts the headers in edit mode: each hideable column gets a remove button,
+   * every header can be dragged (or moved with ← →, removed with Delete when
+   * focused), and sorting pauses. A + at the right end adds a column whose
+   * header picks the field from the hidden ones. Pass useColumnEditor's state
+   * while editing.
+   */
+  columnEditing?: DataTableColumnEditing;
 }
+
+/**
+ * Narrow columns truncate their header on one line, as cells do, instead of
+ * wrapping it a letter at a time. The full text shows as a native tooltip.
+ */
+const HEADER_TITLE_STYLE: CSSProperties = {
+  display: "block",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  wordBreak: "keep-all",
+};
 
 export function DataTable<T>({
   data,
@@ -82,7 +111,20 @@ export function DataTable<T>({
   onSelectionChange,
   pagination,
   visibleColumnIds,
+  columnEditing,
 }: DataTableProps<T>) {
+  const { token } = theme.useToken();
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ id: string; side: "before" | "after" } | null>(null);
+  // A column added with + whose field is not chosen yet; lives only in edit mode.
+  const [adding, setAdding] = useState(false);
+  const editing = Boolean(columnEditing);
+  const [wasEditing, setWasEditing] = useState(editing);
+  if (wasEditing !== editing) {
+    setWasEditing(editing);
+    setAdding(false);
+  }
+
   const shownColumns = useMemo(() => {
     if (!visibleColumnIds) return columns.filter((c) => !c.defaultHidden || c.hideable === false);
     const byId = new Map(columns.map((c) => [c.id, c]));
@@ -90,8 +132,21 @@ export function DataTable<T>({
   }, [columns, visibleColumnIds]);
 
   const antColumns = useMemo<ColumnType<T>[]>(
-    () =>
-      shownColumns.map((col) => {
+    () => {
+      const shownIds = shownColumns.map((c) => c.id);
+      const built = shownColumns.map((col) => {
+        if (columnEditing) {
+          return editingColumn(col, {
+            ids: shownIds,
+            removable: canRemoveColumn(shownColumns, shownIds, col.id),
+            onChange: columnEditing.onChange,
+            dragId,
+            setDragId,
+            dropSide: dropTarget?.id === col.id ? dropTarget.side : null,
+            setDropTarget,
+            token,
+          });
+        }
         let sortOrder: SortOrder | null | undefined;
         if (col.sortable) {
           sortOrder =
@@ -99,7 +154,14 @@ export function DataTable<T>({
         }
         return {
           key: col.id,
-          title: col.header,
+          title: (
+            <span
+              title={typeof col.header === "string" ? col.header : col.label}
+              style={HEADER_TITLE_STYLE}
+            >
+              {col.header}
+            </span>
+          ),
           align: col.align,
           width: col.width,
           sorter: col.sortable ? true : undefined,
@@ -108,8 +170,24 @@ export function DataTable<T>({
           showSorterTooltip: false,
           render: (_: unknown, row: T) => col.render(row),
         };
-      }),
-    [shownColumns, sort],
+      });
+      if (!columnEditing) return built;
+
+      const shown = new Set(shownIds);
+      const hidden = columns.filter((c) => !shown.has(c.id));
+      if (adding) {
+        built.push(pickerColumn<T>(hidden, token, {
+          onPick: (id) => {
+            columnEditing.onChange([...shownIds, id]);
+            setAdding(false);
+          },
+          onDiscard: () => setAdding(false),
+        }));
+      }
+      built.push(addColumn<T>({ disabled: adding || hidden.length === 0, onAdd: () => setAdding(true) }));
+      return built;
+    },
+    [shownColumns, columns, sort, columnEditing, adding, dragId, dropTarget, token],
   );
 
   return (
@@ -168,5 +246,246 @@ export function DataTable<T>({
         emptyText: emptyState ?? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No rows" />,
       }}
     />
+  );
+}
+
+// ─── column edit mode ────────────────────────────────────────────────────────
+
+interface EditingContext {
+  ids: string[];
+  removable: boolean;
+  onChange: (columnIds: string[]) => void;
+  dragId: string | null;
+  setDragId: (id: string | null) => void;
+  dropSide: "before" | "after" | null;
+  setDropTarget: (target: { id: string; side: "before" | "after" } | null) => void;
+  token: ReturnType<typeof theme.useToken>["token"];
+}
+
+function plainName<T>(col: DataTableColumn<T>): string {
+  return col.label ?? (typeof col.header === "string" ? col.header : col.id);
+}
+
+/** A header in edit mode: ⊖ remove (or a lock), the title, a drag handle. */
+function editingColumn<T>(col: DataTableColumn<T>, ctx: EditingContext): ColumnType<T> {
+  const { ids, removable, onChange, token } = ctx;
+  const name = plainName(col);
+  const remove = () => onChange(ids.filter((id) => id !== col.id));
+  const sideOf = (event: DragEvent<HTMLElement>): "before" | "after" => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return event.clientX < rect.left + rect.width / 2 ? "before" : "after";
+  };
+  const dropShadow =
+    ctx.dropSide === "before"
+      ? `inset 3px 0 0 ${token.colorPrimary}`
+      : ctx.dropSide === "after"
+        ? `inset -3px 0 0 ${token.colorPrimary}`
+        : undefined;
+
+  return {
+    key: col.id,
+    align: col.align,
+    width: col.width,
+    title: (
+      <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+        {removable ? (
+          <button
+            type="button"
+            aria-label={`Remove column ${name}`}
+            title={`Remove ${name}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              remove();
+            }}
+            style={{
+              display: "inline-flex",
+              flexShrink: 0,
+              padding: 0,
+              border: 0,
+              background: "transparent",
+              color: token.colorError,
+              fontSize: 16,
+              cursor: "pointer",
+            }}
+          >
+            <MinusCircleFilled />
+          </button>
+        ) : (
+          <LockOutlined
+            title="Always shown"
+            aria-label="Always shown"
+            style={{ flexShrink: 0, color: token.colorTextTertiary }}
+          />
+        )}
+        <span title={name} style={{ ...HEADER_TITLE_STYLE, flex: 1, minWidth: 0 }}>
+          {col.header}
+        </span>
+        <HolderOutlined aria-hidden style={{ flexShrink: 0, color: token.colorTextTertiary, cursor: "grab" }} />
+      </span>
+    ),
+    render: (_: unknown, row: T) => col.render(row),
+    onHeaderCell: () => ({
+      draggable: true,
+      tabIndex: 0,
+      "data-column-id": col.id,
+      "aria-label": `${name} column. Drag, or press left and right arrows, to move it${
+        removable ? "; Delete removes it" : ""
+      }.`,
+      onDragStart: (event: DragEvent<HTMLElement>) => {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", col.id);
+        ctx.setDragId(col.id);
+      },
+      onDragOver: (event: DragEvent<HTMLElement>) => {
+        if (!ctx.dragId || ctx.dragId === col.id) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        const side = sideOf(event);
+        if (ctx.dropSide !== side) ctx.setDropTarget({ id: col.id, side });
+      },
+      onDragLeave: () => ctx.setDropTarget(null),
+      onDrop: (event: DragEvent<HTMLElement>) => {
+        event.preventDefault();
+        if (ctx.dragId) onChange(moveColumnId(ids, ctx.dragId, col.id, sideOf(event)));
+        ctx.setDragId(null);
+        ctx.setDropTarget(null);
+      },
+      onDragEnd: () => {
+        ctx.setDragId(null);
+        ctx.setDropTarget(null);
+      },
+      onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault();
+          onChange(shiftColumnId(ids, col.id, event.key === "ArrowLeft" ? -1 : 1));
+          // Reordering moves header nodes, which can drop focus: put it back.
+          const headerRow = event.currentTarget.parentElement;
+          requestAnimationFrame(() =>
+            headerRow
+              ?.querySelector<HTMLElement>(`th[data-column-id="${CSS.escape(col.id)}"]`)
+              ?.focus(),
+          );
+        } else if ((event.key === "Delete" || event.key === "Backspace") && removable) {
+          event.preventDefault();
+          remove();
+        }
+      },
+      style: {
+        cursor: "grab",
+        userSelect: "none",
+        background: token.colorPrimaryBg,
+        boxShadow: dropShadow,
+        opacity: ctx.dragId === col.id ? 0.5 : 1,
+      },
+    }),
+  };
+}
+
+const ADD_COLUMN_KEY = "__orca_add_column__";
+const PICKER_COLUMN_KEY = "__orca_new_column__";
+
+/** The + at the right end of the header in edit mode. */
+function addColumn<T>({ disabled, onAdd }: { disabled: boolean; onAdd: () => void }): ColumnType<T> {
+  return {
+    key: ADD_COLUMN_KEY,
+    width: 56,
+    align: "center",
+    title: (
+      <Button
+        variant="soft"
+        size="sm"
+        leading={<PlusOutlined />}
+        onClick={onAdd}
+        disabled={disabled}
+        aria-label="Add column"
+        title={disabled ? "Every column is shown" : "Add column"}
+      />
+    ),
+    render: () => null,
+  };
+}
+
+/** A just-added column: its header picks which hidden field it shows. */
+function pickerColumn<T>(
+  hidden: readonly DataTableColumn<T>[],
+  token: EditingContext["token"],
+  { onPick, onDiscard }: { onPick: (id: string) => void; onDiscard: () => void },
+): ColumnType<T> {
+  return {
+    key: PICKER_COLUMN_KEY,
+    width: 220,
+    title: (
+      <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+        <button
+          type="button"
+          aria-label="Discard new column"
+          title="Discard"
+          onClick={onDiscard}
+          style={{
+            display: "inline-flex",
+            flexShrink: 0,
+            padding: 0,
+            border: 0,
+            background: "transparent",
+            color: token.colorError,
+            fontSize: 16,
+            cursor: "pointer",
+          }}
+        >
+          <MinusCircleFilled />
+        </button>
+        <FieldPicker
+          options={hidden.map((c) => ({ value: c.id, label: plainName(c) }))}
+          onPick={onPick}
+          onDiscard={onDiscard}
+        />
+      </span>
+    ),
+    onHeaderCell: () => ({ style: { background: token.colorPrimaryBg } }),
+    render: () => null,
+  };
+}
+
+/**
+ * The new column's field select: opens and takes focus as soon as the column
+ * appears. antd also renders header titles into a hidden measure row to size
+ * columns; that copy stays closed so only one dropdown opens.
+ */
+function FieldPicker({
+  options,
+  onPick,
+  onDiscard,
+}: {
+  options: { value: string; label: string }[];
+  onPick: (id: string) => void;
+  onDiscard: () => void;
+}) {
+  const selectRef = useRef<RefSelectProps>(null);
+  const [live, setLive] = useState(false);
+  const [open, setOpen] = useState(true);
+  const hostRef = useCallback((host: HTMLSpanElement | null) => {
+    if (!host || host.closest(".ant-table-measure-row")) return;
+    setLive(true);
+    requestAnimationFrame(() => selectRef.current?.focus());
+  }, []);
+  return (
+    <span ref={hostRef} style={{ display: "flex", flex: 1, minWidth: 0 }}>
+      <Select<string>
+        ref={selectRef}
+        size="small"
+        open={live && open}
+        onOpenChange={setOpen}
+        showSearch={{ optionFilterProp: "label" }}
+        placeholder="Choose a field"
+        aria-label="Field for the new column"
+        style={{ flex: 1, minWidth: 0 }}
+        options={options}
+        onChange={onPick}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onDiscard();
+        }}
+      />
+    </span>
   );
 }
