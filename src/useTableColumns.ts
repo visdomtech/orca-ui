@@ -22,7 +22,10 @@ export interface UseTableColumnsResult {
   /** True once a configuration has been saved for this table. */
   configured: boolean;
   isLoading: boolean;
-  /** Loading failed; the table falls back to the defaults. */
+  /**
+   * The first load failed, so the table shows the defaults. A failed
+   * background refresh keeps the loaded columns and is not reported here.
+   */
   loadError: unknown;
   /** Saves for everyone who reads the store. Rejects when the store refuses (e.g. 403 for non-admins). */
   save: (columnIds: string[]) => Promise<void>;
@@ -66,7 +69,7 @@ export function useTableColumns({ store, tableId, columns, enabled = true }: Use
     defaultColumnIds: defaults,
     configured: saved !== null,
     isLoading: enabled && query.isLoading,
-    loadError: query.error,
+    loadError: query.isLoadingError ? query.error : null,
     save,
     isSaving: mutation.isPending,
     saveError: mutation.error,
