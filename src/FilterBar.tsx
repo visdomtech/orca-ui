@@ -142,9 +142,13 @@ function MultiDropdown({
               onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
             >
               <Checkbox checked={checked} />
-              <span style={{ flexGrow: 1 }}>{o.label}</span>
+              {/* minWidth 0 lets a long label wrap inside the panel's maxWidth
+                  instead of widening the row and scrolling the list sideways. */}
+              <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{o.label}</span>
               {typeof o.count === "number" && (
-                <span style={{ fontSize: 12, color: token.colorTextSecondary }}>{o.count}</span>
+                <span style={{ flexShrink: 0, fontSize: 12, color: token.colorTextSecondary }}>
+                  {o.count}
+                </span>
               )}
             </div>
           );

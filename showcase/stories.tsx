@@ -1364,6 +1364,45 @@ export function AuditLogStory() {
 
 // ----------------------------- FilterBar ---------------------------
 
+const JOB_FAMILY_OPTIONS = [
+  "Accounting",
+  "Backend Engineering",
+  "Brand Design",
+  "Business Development",
+  "Customer Success",
+  "Data Engineering",
+  "Data Science",
+  "DevOps & Site Reliability",
+  "Facilities",
+  "Financial Planning & Analysis",
+  "Frontend Engineering",
+  "Information Security",
+  "Internal Audit",
+  "IT Support",
+  "Legal",
+  "Machine Learning Research",
+  "Marketing Operations",
+  "Mobile Engineering",
+  "Partnerships",
+  "People Operations",
+  "Platform & Infrastructure Engineering (Contractors, EMEA)",
+  "Product Design",
+  "Product Management",
+  "Program Management",
+  "Quality Assurance",
+  "Recruiting",
+  "Revenue Operations",
+  "Sales Engineering",
+  "Solutions Architecture",
+  "Technical Writing",
+  "Total Rewards",
+  "UX Research",
+].map((label, i) => ({
+  value: label.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+  label,
+  count: ((i * 37) % 90) + 3,
+}));
+
 const FILTER_SPECS: FilterSpec[] = [
   { kind: "search", id: "q", label: "Search", placeholder: "Search people, roles, requests…" },
   {
@@ -1376,6 +1415,13 @@ const FILTER_SPECS: FilterSpec[] = [
       { value: "mkt", label: "Marketing", count: 18 },
       { value: "ga", label: "G&A", count: 14 },
     ],
+  },
+  {
+    // Long enough to exercise the panel's scroll cap and pinned Clear / Done footer.
+    kind: "multiselect",
+    id: "jobFamily",
+    label: "Job family",
+    options: JOB_FAMILY_OPTIONS,
   },
   {
     kind: "select",
@@ -1394,6 +1440,7 @@ const FILTER_SPECS: FilterSpec[] = [
 const INITIAL_FILTER_STATE: FilterState = {
   q: "",
   dept: [],
+  jobFamily: [],
   region: "",
   period: { from: null, to: null },
   openOnly: false,
