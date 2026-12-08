@@ -1,0 +1,74 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
+
+import { defaultColumnIds, resolveColumnIds, type ColumnDescriptor, type TableColumnsStore } from "./tableColumns";
+
+export interface UseTableColumnsOptions {
+  /** Where the configuration lives — workspaceTableColumnsStore(...) or memoryTableColumnsStore(). */
+  store: TableColumnsStore;
+  /** Stable id for this table within the app, e.g. "roster". Letters, digits, "-" and "_". */
+  tableId: string;
+  /** Every column the table can show — the catalog the picker offers. */
+  columns: readonly ColumnDescriptor[];
+  /** false: skip loading and use the defaults (e.g. while the store is not known yet). */
+  enabled?: boolean;
+}
+
+export interface UseTableColumnsResult {
+  /** Columns to show, in order — pass to DataTable's visibleColumnIds and ColumnPicker's value. */
+  visibleColumnIds: string[];
+  /** The catalog defaults — pass to ColumnPicker's defaultValue. */
+  defaultColumnIds: string[];
+  /** True once a configuration has been saved for this table. */
+  configured: boolean;
+  isLoading: boolean;
+  /** Loading failed; the table falls back to the defaults. */
+  loadError: unknown;
+  /** Saves for everyone who reads the store. Rejects when the store refuses (e.g. 403 for non-admins). */
+  save: (columnIds: string[]) => Promise<void>;
+  isSaving: boolean;
+  saveError: unknown;
+}
+
+/**
+ * Loads and saves which columns a DataTable shows. The saved list is resolved
+ * against the current catalog, so removed columns drop out and required ones
+ * stay. Needs a react-query QueryClientProvider above it.
+ */
+export function useTableColumns({ store, tableId, columns, enabled = true }: UseTableColumnsOptions): UseTableColumnsResult {
+  const queryClient = useQueryClient();
+  const queryKey = useMemo(() => ["orca-ui", "table-columns", store.key, tableId] as const, [store.key, tableId]);
+
+  const query = useQuery({
+    queryKey,
+    queryFn: () => store.load(tableId),
+    enabled,
+    staleTime: 60_000,
+    retry: 1,
+  });
+
+  const mutation = useMutation({
+    mutationFn: (columnIds: string[]) => store.save(tableId, columnIds),
+    onSuccess: (_result, columnIds) => queryClient.setQueryData(queryKey, columnIds),
+  });
+
+  const saved = query.data ?? null;
+  const visibleColumnIds = useMemo(() => resolveColumnIds(columns, saved), [columns, saved]);
+  const defaults = useMemo(() => defaultColumnIds(columns), [columns]);
+
+  const { mutateAsync } = mutation;
+  const save = useCallback(async (columnIds: string[]) => {
+    await mutateAsync(resolveColumnIds(columns, columnIds));
+  }, [mutateAsync, columns]);
+
+  return {
+    visibleColumnIds,
+    defaultColumnIds: defaults,
+    configured: saved !== null,
+    isLoading: enabled && query.isLoading,
+    loadError: query.error,
+    save,
+    isSaving: mutation.isPending,
+    saveError: mutation.error,
+  };
+}

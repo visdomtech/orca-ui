@@ -22,6 +22,7 @@ import {
   CollapsibleBanner,
   CommentThread,
   DashboardShell,
+  ColumnPicker,
   DataTable,
   DateRangePicker,
   DetailLayout,
@@ -1133,6 +1134,7 @@ export function DataTableStory() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(5);
   const [rows, setRows] = useState<Row[]>(SEED_ROWS);
+  const [shownColumns, setShownColumns] = useState<string[]>(["name", "dept", "comp", "status"]);
 
   const sortedRows = (() => {
     if (!sort) return rows;
@@ -1147,7 +1149,7 @@ export function DataTableStory() {
   const paged = sortedRows.slice(page * pageSize, (page + 1) * pageSize);
 
   const columns: DataTableColumn<Row>[] = [
-    { id: "name", header: "Name", render: (r) => r.name, sortable: true },
+    { id: "name", header: "Name", render: (r) => r.name, sortable: true, hideable: false },
     { id: "dept", header: "Department", render: (r) => r.dept, sortable: true },
     {
       id: "comp",
@@ -1174,6 +1176,10 @@ export function DataTableStory() {
       header: "Status",
       render: (r) => <Chip tone={STATUS_TONE[r.status]}>{r.status}</Chip>,
     },
+  ];
+
+  const extraColumns: DataTableColumn<Row>[] = [
+    { id: "employeeId", header: "Employee ID", render: (r) => r.id.toUpperCase(), defaultHidden: true },
   ];
 
   return (
@@ -1207,6 +1213,28 @@ export function DataTableStory() {
           />
           <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 1 }}>
             Selected: {selected.join(", ") || "none"}
+          </Typography>
+        </Box>
+      </Variant>
+      <Variant label="Configurable columns (ColumnPicker)">
+        <Box sx={{ width: "100%" }}>
+          <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 1 }}>
+            <ColumnPicker
+              columns={[...columns, ...extraColumns]}
+              value={shownColumns}
+              onChange={setShownColumns}
+              note="Applies to everyone in this workspace"
+            />
+          </Box>
+          <DataTable<Row>
+            data={rows.slice(0, 5)}
+            columns={[...columns, ...extraColumns]}
+            rowKey={(r) => r.id}
+            visibleColumnIds={shownColumns}
+          />
+          <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 1 }}>
+            Shown: {shownColumns.join(", ")}. Name is required; Employee ID starts hidden. In an app, keep the
+            list with useTableColumns + workspaceTableColumnsStore so every user sees the same columns.
           </Typography>
         </Box>
       </Variant>

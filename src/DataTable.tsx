@@ -2,6 +2,8 @@ import { Empty, Table } from "antd";
 import type { ColumnType, SortOrder } from "antd/es/table/interface";
 import { useMemo, type ReactNode } from "react";
 
+import { resolveColumnIds } from "./tableColumns";
+
 export interface DataTableColumn<T> {
   id: string;
   header: ReactNode;
@@ -11,6 +13,12 @@ export interface DataTableColumn<T> {
   renderEditor?: (row: T, commit: () => void, cancel: () => void) => ReactNode;
   width?: number | string;
   align?: "left" | "center" | "right";
+  /** Plain-text name for the column picker when `header` is not a string. */
+  label?: string;
+  /** false: always shown; the column picker cannot hide it. Default true. */
+  hideable?: boolean;
+  /** true: available in the column picker but hidden until added. */
+  defaultHidden?: boolean;
 }
 
 export type SortDirection = "asc" | "desc";
@@ -49,6 +57,13 @@ export interface DataTableProps<T> {
   onSelectionChange?: (ids: string[]) => void;
 
   pagination?: PaginationState;
+
+  /**
+   * Columns to show, in order (from ColumnPicker / useTableColumns). Unknown
+   * ids are ignored and `hideable: false` columns are always kept. Omitted:
+   * every column except those marked `defaultHidden`, in `columns` order.
+   */
+  visibleColumnIds?: readonly string[];
 }
 
 export function DataTable<T>({
@@ -66,10 +81,17 @@ export function DataTable<T>({
   selectedIds = [],
   onSelectionChange,
   pagination,
+  visibleColumnIds,
 }: DataTableProps<T>) {
+  const shownColumns = useMemo(() => {
+    if (!visibleColumnIds) return columns.filter((c) => !c.defaultHidden || c.hideable === false);
+    const byId = new Map(columns.map((c) => [c.id, c]));
+    return resolveColumnIds(columns, visibleColumnIds).map((id) => byId.get(id) as DataTableColumn<T>);
+  }, [columns, visibleColumnIds]);
+
   const antColumns = useMemo<ColumnType<T>[]>(
     () =>
-      columns.map((col) => {
+      shownColumns.map((col) => {
         let sortOrder: SortOrder | null | undefined;
         if (col.sortable) {
           sortOrder =
@@ -87,7 +109,7 @@ export function DataTable<T>({
           render: (_: unknown, row: T) => col.render(row),
         };
       }),
-    [columns, sort],
+    [shownColumns, sort],
   );
 
   return (

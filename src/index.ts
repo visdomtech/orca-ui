@@ -119,6 +119,18 @@ export type {
   SelectionMode,
   PaginationState,
 } from "./DataTable";
+export { ColumnPicker } from "./ColumnPicker";
+export type { ColumnPickerProps, ColumnPickerColumn } from "./ColumnPicker";
+export {
+  defaultColumnIds,
+  resolveColumnIds,
+  sameColumnIds,
+  workspaceTableColumnsStore,
+  memoryTableColumnsStore,
+} from "./tableColumns";
+export type { ColumnDescriptor, TableColumnsStore, TableColumnsDoc } from "./tableColumns";
+export { useTableColumns } from "./useTableColumns";
+export type { UseTableColumnsOptions, UseTableColumnsResult } from "./useTableColumns";
 
 // Bucket 4 — Forms & workflow
 export { DateRangePicker, DEFAULT_PRESETS } from "./DateRangePicker";
