@@ -4,6 +4,7 @@ import type { ColumnType, SortOrder } from "antd/es/table/interface";
 import { useCallback, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import { Button } from "./Button";
+import { sortFromTableChange } from "./dataTableEvents";
 import { canRemoveColumn, moveColumnId, resolveColumnIds, shiftColumnId } from "./tableColumns";
 
 export interface DataTableColumn<T> {
@@ -213,17 +214,16 @@ export function DataTable<T>({
           : {
               type: selection === "multi" ? "checkbox" : "radio",
               selectedRowKeys: selectedIds,
+              // Keep selected rows that are not in `data` (filtered out or on
+              // another page): without this antd drops them on the next tick.
+              preserveSelectedRowKeys: true,
               onChange: (keys) => onSelectionChange?.(keys as string[]),
             }
       }
-      onChange={(_pagination, _filters, sorter) => {
+      onChange={(_pagination, _filters, sorter, extra) => {
         if (!onSortChange) return;
-        const s = Array.isArray(sorter) ? sorter[0] : sorter;
-        if (!s || !s.columnKey || !s.order) {
-          onSortChange(null);
-          return;
-        }
-        onSortChange({ id: String(s.columnKey), direction: s.order === "ascend" ? "asc" : "desc" });
+        const next = sortFromTableChange(sorter, extra?.action);
+        if (next !== undefined) onSortChange(next);
       }}
       pagination={
         pagination
