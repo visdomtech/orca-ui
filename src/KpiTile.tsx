@@ -13,6 +13,9 @@ export interface KpiDelta {
   tone?: KpiDeltaTone;
 }
 
+/** `md`: dashboard tile. `sm`: one-line strip tile (label over value, no sparkline). */
+export type KpiTileSize = "md" | "sm";
+
 export interface KpiTileProps {
   label: string;
   value: ReactNode;
@@ -20,6 +23,11 @@ export interface KpiTileProps {
   sparkline?: Omit<SparklineProps, "width" | "height">;
   footnote?: ReactNode;
   onClick?: () => void;
+  size?: KpiTileSize;
+  /** Highlights the tile, e.g. while a panel it opened is showing. */
+  active?: boolean;
+  /** Native tooltip for the whole tile. */
+  hint?: string;
 }
 
 function DeltaIcon({ direction }: { direction: KpiDeltaDirection }) {
@@ -28,9 +36,21 @@ function DeltaIcon({ direction }: { direction: KpiDeltaDirection }) {
   return <MinusOutlined style={{ fontSize: 11 }} />;
 }
 
-export function KpiTile({ label, value, delta, sparkline, footnote, onClick }: KpiTileProps) {
+export function KpiTile({
+  label,
+  value,
+  delta,
+  sparkline,
+  footnote,
+  onClick,
+  size = "md",
+  active = false,
+  hint,
+}: KpiTileProps) {
   const { token } = theme.useToken();
   const interactive = Boolean(onClick);
+  const small = size === "sm";
+  const restBorder = active ? token.colorPrimary : token.colorBorderSecondary;
 
   const deltaBg: Record<KpiDeltaTone, string> = {
     positive: token.colorSuccessBg,
@@ -46,12 +66,13 @@ export function KpiTile({ label, value, delta, sparkline, footnote, onClick }: K
   const rootStyle: CSSProperties = {
     display: "flex",
     flexDirection: "column",
-    gap: 4,
-    padding: 18,
+    gap: small ? 0 : 4,
+    padding: small ? "6px 12px" : 18,
     borderRadius: token.borderRadiusLG,
-    border: `1px solid ${token.colorBorderSecondary}`,
-    background: token.colorBgContainer,
-    minHeight: 120,
+    border: `1px solid ${restBorder}`,
+    background: active ? token.colorPrimaryBg : token.colorBgContainer,
+    minHeight: small ? undefined : 120,
+    minWidth: small ? 96 : undefined,
     textAlign: "left",
     font: "inherit",
     cursor: interactive ? "pointer" : undefined,
@@ -63,6 +84,8 @@ export function KpiTile({ label, value, delta, sparkline, footnote, onClick }: K
     <Comp
       type={interactive ? "button" : undefined}
       onClick={onClick}
+      title={hint}
+      aria-pressed={interactive && active ? true : undefined}
       style={rootStyle}
       onMouseEnter={(e) => {
         if (interactive) {
@@ -73,7 +96,7 @@ export function KpiTile({ label, value, delta, sparkline, footnote, onClick }: K
       }}
       onMouseLeave={(e) => {
         if (interactive) {
-          (e.currentTarget as HTMLElement).style.borderColor = token.colorBorderSecondary;
+          (e.currentTarget as HTMLElement).style.borderColor = restBorder;
           (e.currentTarget as HTMLElement).style.boxShadow = "none";
           (e.currentTarget as HTMLElement).style.transform = "translateY(0)";
         }
@@ -84,7 +107,7 @@ export function KpiTile({ label, value, delta, sparkline, footnote, onClick }: K
           color: token.colorTextSecondary,
           fontWeight: 650,
           textTransform: "uppercase",
-          letterSpacing: "0.08em",
+          letterSpacing: small ? "0.04em" : "0.08em",
           fontSize: 11,
         }}
       >
@@ -93,8 +116,8 @@ export function KpiTile({ label, value, delta, sparkline, footnote, onClick }: K
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <span
           style={{
-            fontSize: 28,
-            fontWeight: 700,
+            fontSize: small ? 18 : 28,
+            fontWeight: small ? 600 : 700,
             lineHeight: 1,
             letterSpacing: "-0.02em",
             fontVariantNumeric: "tabular-nums",
@@ -123,7 +146,7 @@ export function KpiTile({ label, value, delta, sparkline, footnote, onClick }: K
           </span>
         )}
       </div>
-      {sparkline && (
+      {sparkline && !small && (
         <div style={{ marginTop: 6, marginBottom: footnote ? 0 : 2 }}>
           <Sparkline {...sparkline} width={140} height={30} />
         </div>

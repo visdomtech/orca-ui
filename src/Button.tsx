@@ -1,7 +1,11 @@
 import { Button as AntButton, type ButtonProps as AntButtonProps } from "antd";
 import type { ReactNode } from "react";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "link";
+/**
+ * `soft` is the coloured counterpart of `secondary`: a light brand-tinted fill
+ * for frequent actions that sit beside a single `primary` one.
+ */
+export type ButtonVariant = "primary" | "soft" | "secondary" | "ghost" | "danger" | "link";
 export type ButtonSize = "sm" | "md" | "lg";
 
 export interface ButtonProps
@@ -23,12 +27,15 @@ const SIZE_MAP: Record<ButtonSize, AntButtonProps["size"]> = {
 };
 
 interface AntButtonConfig {
-  type: AntButtonProps["type"];
+  type?: AntButtonProps["type"];
   danger?: boolean;
+  color?: AntButtonProps["color"];
+  variant?: AntButtonProps["variant"];
 }
 
 const VARIANT_TO_ANT: Record<ButtonVariant, AntButtonConfig> = {
   primary: { type: "primary" },
+  soft: { color: "primary", variant: "filled" },
   secondary: { type: "default" },
   ghost: { type: "text" },
   danger: { type: "primary", danger: true },
@@ -50,6 +57,8 @@ export function Button({
       {...rest}
       type={ant.type}
       danger={ant.danger}
+      color={ant.color}
+      variant={ant.variant}
       size={SIZE_MAP[size]}
       loading={loading}
       icon={leading}
