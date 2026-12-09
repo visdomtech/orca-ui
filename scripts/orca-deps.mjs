@@ -25,7 +25,9 @@ if (mode === "sync") {
     if (section) {
       pkgJson[section][name] = exactVersion;
     }
-  }  for (const [name, exactVersion] of Object.entries(ORCA_BUILD_TOOL_VERSIONS)) {
+  }
+
+  for (const [name, exactVersion] of Object.entries(ORCA_BUILD_TOOL_VERSIONS)) {
     if (pkgJson.devDependencies[name] || pkgJson.dependencies[name]) {
       const target = pkgJson.dependencies[name] ? "dependencies" : "devDependencies";
       pkgJson[target][name] = exactVersion;
