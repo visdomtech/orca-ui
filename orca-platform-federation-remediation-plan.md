@@ -1,8 +1,8 @@
 # Orca Platform Federation — Findings Remediation Plan
 
-**Status:** Proposed for review  
-**Prepared:** 2026-12-09  
-**Scope:** `orca-ui` (PR #39), `orcaagents` host, `orca-subapps` remotes  
+**Status:** Proposed for review
+**Prepared:** 2026-12-09
+**Scope:** `orca-ui` (PR #39), `orcaagents` host, `orca-subapps` remotes
 **Source:** PR #39 review findings, plus the host/remote audit performed after the review
 
 ## Executive summary
@@ -123,7 +123,7 @@ No new test files. No Vitest run, per the repo policy.
 
 ## Phase 2 — host migration (`orcaagents`)
 
-**Repo:** `/Users/jiangzhaohua/codes/visdomtech/orcaagents`  
+**Repo:** `/Users/jiangzhaohua/codes/visdomtech/orcaagents`
 **App:** `frontend/orca`
 
 ### 2.1 Dependencies
