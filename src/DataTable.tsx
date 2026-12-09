@@ -136,9 +136,9 @@ export function DataTable<T>({
   if (adding && columnEditing?.disabled) setAdding(false);
 
   const shownColumns = useMemo(() => {
-    if (!visibleColumnIds) return columns.filter((c) => !c.defaultHidden || c.hideable === false);
     const byId = new Map(columns.map((c) => [c.id, c]));
-    return resolveColumnIds(columns, visibleColumnIds).map((id) => byId.get(id) as DataTableColumn<T>);
+    // No visibleColumnIds: the defaults, as for a table nobody has configured.
+    return resolveColumnIds(columns, visibleColumnIds ?? null).map((id) => byId.get(id) as DataTableColumn<T>);
   }, [columns, visibleColumnIds]);
 
   const antColumns = useMemo<ColumnType<T>[]>(
