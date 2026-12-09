@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.0](https://github.com/visdomtech/orca-ui/compare/v1.4.4...v1.5.0) (2026-12-09)
+
+
+### Features
+
+* **data-table:** edit columns in the table, saved per workspace ([#35](https://github.com/visdomtech/orca-ui/issues/35)) ([bdb417f](https://github.com/visdomtech/orca-ui/commit/bdb417fe77e7a74e135fe7cfc6df4bc415531b74))
+
+
+### Bug Fixes
+
+* **filter-bar:** give the multiselect dropdown a surface ([#34](https://github.com/visdomtech/orca-ui/issues/34)) ([12d7e58](https://github.com/visdomtech/orca-ui/commit/12d7e585763e6d854a4a3b6f06008e577284b473))
+
 ## [1.4.4](https://github.com/visdomtech/orca-ui/compare/v1.4.3...v1.4.4) (2026-12-04)
 
 
