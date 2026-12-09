@@ -23,7 +23,9 @@ export function defaultColumnIds(columns: readonly ColumnDescriptor[]): string[]
  *
  * - `saved` null/undefined (never configured): the catalog defaults.
  * - Ids the catalog no longer has (a removed field) are dropped; duplicates
- *   keep their first position.
+ *   keep their first position. A saved list none of whose ids is in the
+ *   catalog any more (e.g. every column was renamed) falls back to the
+ *   defaults rather than showing a table without columns.
  * - Columns marked `hideable: false` are always shown: when a saved list lacks
  *   one, it goes back in at its catalog position relative to the others.
  * - Columns the catalog gained after the configuration was saved stay hidden
@@ -43,6 +45,7 @@ export function resolveColumnIds(
       out.push(id);
     }
   }
+  if (out.length === 0) return defaultColumnIds(columns);
   columns.forEach((column, index) => {
     if (column.hideable !== false || seen.has(column.id)) return;
     const before = out.findIndex((id) => (position.get(id) ?? 0) > index);

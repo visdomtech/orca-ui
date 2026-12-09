@@ -1251,11 +1251,16 @@ export function DataTableStory() {
             columns={[...columns, ...extraColumns]}
             rowKey={(r) => r.id}
             visibleColumnIds={columnEditor.visibleColumnIds}
-            columnEditing={columnEditor.editing ? { onChange: columnEditor.setDraft } : undefined}
+            columnEditing={
+              columnEditor.editing
+                ? { onChange: columnEditor.setDraft, disabled: columnEditor.saving }
+                : undefined
+            }
           />
           <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 1 }}>
             Shown: {shownColumns.join(", ")}. Name is required; Employee ID starts hidden. In an app, keep the
-            list with useTableColumns + workspaceTableColumnsStore so every user sees the same columns.
+            list with useTableColumns + workspaceTableColumnsStore so every user sees the same columns, and
+            pass its ready flag to useColumnEditor as disabled: !ready.
           </Typography>
         </Box>
       </Variant>

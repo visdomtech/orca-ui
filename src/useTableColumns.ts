@@ -27,6 +27,13 @@ export interface UseTableColumnsResult {
    * background refresh keeps the loaded columns and is not reported here.
    */
   loadError: unknown;
+  /**
+   * The saved columns are loaded (or known to be unset), so editing starts from
+   * what everyone sees. Pass `disabled: !ready` to useColumnEditor: while
+   * loading, after a failed load or when disabled, the defaults are shown and
+   * saving an edit of them would overwrite the stored columns.
+   */
+  ready: boolean;
   /** Saves for everyone who reads the store. Rejects when the store refuses (e.g. 403 for non-admins). */
   save: (columnIds: string[]) => Promise<void>;
   isSaving: boolean;
@@ -52,6 +59,8 @@ export function useTableColumns({ store, tableId, columns, enabled = true }: Use
 
   const mutation = useMutation({
     mutationFn: (columnIds: string[]) => store.save(tableId, columnIds),
+    // A load still in flight would land after the save and put the old list back.
+    onMutate: () => queryClient.cancelQueries({ queryKey }),
     onSuccess: (_result, columnIds) => queryClient.setQueryData(queryKey, columnIds),
   });
 
@@ -70,6 +79,7 @@ export function useTableColumns({ store, tableId, columns, enabled = true }: Use
     configured: saved !== null,
     isLoading: enabled && query.isLoading,
     loadError: query.isLoadingError ? query.error : null,
+    ready: enabled && query.isSuccess,
     save,
     isSaving: mutation.isPending,
     saveError: mutation.error,

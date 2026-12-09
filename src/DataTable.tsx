@@ -1,7 +1,7 @@
 import { HolderOutlined, LockOutlined, MinusCircleFilled, PlusOutlined } from "@ant-design/icons";
 import { Empty, Select, Table, theme, type RefSelectProps } from "antd";
 import type { ColumnType, SortOrder } from "antd/es/table/interface";
-import { useCallback, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type DragEvent, type HTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 
 import { Button } from "./Button";
 import { sortFromTableChange } from "./dataTableEvents";
@@ -24,10 +24,12 @@ export interface DataTableColumn<T> {
   defaultHidden?: boolean;
 }
 
-/** Column edit mode: headers can be removed and moved. See useColumnEditor. */
+/** Column edit mode: headers can be removed, moved and added. See useColumnEditor. */
 export interface DataTableColumnEditing {
-  /** The new ordered column ids after a remove or a move. */
+  /** The new ordered column ids after a remove, a move or an add. */
   onChange: (columnIds: string[]) => void;
+  /** true: headers stay in edit mode but are locked, e.g. while Done is saving. */
+  disabled?: boolean;
 }
 
 export type SortDirection = "asc" | "desc";
@@ -85,8 +87,10 @@ export interface DataTableProps<T> {
 }
 
 /**
- * Narrow columns truncate their header on one line, as cells do, instead of
- * wrapping it a letter at a time. The full text shows as a native tooltip.
+ * Columns with a set width truncate their header on one line, as cells do,
+ * instead of wrapping it a letter at a time. The full text shows as a native
+ * tooltip. Columns without a width keep their natural header: in the table's
+ * auto layout a one-line header would widen the column rather than truncate.
  */
 const HEADER_TITLE_STYLE: CSSProperties = {
   display: "block",
@@ -124,6 +128,9 @@ export function DataTable<T>({
   if (wasEditing !== editing) {
     setWasEditing(editing);
     setAdding(false);
+    // A drag cut short by leaving edit mode never gets its dragend.
+    setDragId(null);
+    setDropTarget(null);
   }
 
   const shownColumns = useMemo(() => {
@@ -140,6 +147,7 @@ export function DataTable<T>({
           return editingColumn(col, {
             ids: shownIds,
             removable: canRemoveColumn(shownColumns, shownIds, col.id),
+            disabled: Boolean(columnEditing.disabled),
             onChange: columnEditing.onChange,
             dragId,
             setDragId,
@@ -155,14 +163,17 @@ export function DataTable<T>({
         }
         return {
           key: col.id,
-          title: (
-            <span
-              title={typeof col.header === "string" ? col.header : col.label}
-              style={HEADER_TITLE_STYLE}
-            >
-              {col.header}
-            </span>
-          ),
+          title:
+            col.width == null ? (
+              col.header
+            ) : (
+              <span
+                title={typeof col.header === "string" ? col.header : col.label}
+                style={HEADER_TITLE_STYLE}
+              >
+                {col.header}
+              </span>
+            ),
           align: col.align,
           width: col.width,
           sorter: col.sortable ? true : undefined,
@@ -178,14 +189,24 @@ export function DataTable<T>({
       const hidden = columns.filter((c) => !shown.has(c.id));
       if (adding) {
         built.push(pickerColumn<T>(hidden, token, {
-          onPick: (id) => {
+          onPick: (id, from) => {
             columnEditing.onChange([...shownIds, id]);
             setAdding(false);
+            focusLater(from, headerSelector(id));
           },
-          onDiscard: () => setAdding(false),
+          onDiscard: (from) => {
+            setAdding(false);
+            focusLater(from, ADD_BUTTON_SELECTOR);
+          },
         }));
       }
-      built.push(addColumn<T>({ disabled: adding || hidden.length === 0, onAdd: () => setAdding(true) }));
+      built.push(
+        addColumn<T>({
+          disabled: adding || hidden.length === 0 || Boolean(columnEditing.disabled),
+          everyColumnShown: hidden.length === 0,
+          onAdd: () => setAdding(true),
+        }),
+      );
       return built;
     },
     [shownColumns, columns, sort, columnEditing, adding, dragId, dropTarget, token],
@@ -254,6 +275,8 @@ export function DataTable<T>({
 interface EditingContext {
   ids: string[];
   removable: boolean;
+  /** Locked: shown in edit mode, but nothing can be moved, removed or added. */
+  disabled: boolean;
   onChange: (columnIds: string[]) => void;
   dragId: string | null;
   setDragId: (id: string | null) => void;
@@ -262,15 +285,33 @@ interface EditingContext {
   token: ReturnType<typeof theme.useToken>["token"];
 }
 
+const headerSelector = (id: string) => `th[data-column-id="${CSS.escape(id)}"]`;
+
+/**
+ * Focuses `selector` in the header row holding `from` once the edit has been
+ * rendered: moving, removing or adding a column replaces the focused node.
+ */
+function focusLater(from: Element, selector: string): void {
+  const headerRow = from.closest("tr");
+  if (!headerRow) return;
+  requestAnimationFrame(() => headerRow.querySelector<HTMLElement>(selector)?.focus());
+}
+
 function plainName<T>(col: DataTableColumn<T>): string {
   return col.label ?? (typeof col.header === "string" ? col.header : col.id);
 }
 
 /** A header in edit mode: ⊖ remove (or a lock), the title, a drag handle. */
 function editingColumn<T>(col: DataTableColumn<T>, ctx: EditingContext): ColumnType<T> {
-  const { ids, removable, onChange, token } = ctx;
+  const { ids, removable, disabled, onChange, token } = ctx;
   const name = plainName(col);
-  const remove = () => onChange(ids.filter((id) => id !== col.id));
+  const remove = (from: Element) => {
+    const index = ids.indexOf(col.id);
+    // Focus the header that takes this one's place, or the one before it.
+    const next = ids[index + 1] ?? ids[index - 1];
+    onChange(ids.filter((id) => id !== col.id));
+    if (next) focusLater(from, headerSelector(next));
+  };
   const sideOf = (event: DragEvent<HTMLElement>): "before" | "after" => {
     const rect = event.currentTarget.getBoundingClientRect();
     return event.clientX < rect.left + rect.width / 2 ? "before" : "after";
@@ -293,9 +334,10 @@ function editingColumn<T>(col: DataTableColumn<T>, ctx: EditingContext): ColumnT
             type="button"
             aria-label={`Remove column ${name}`}
             title={`Remove ${name}`}
+            disabled={disabled}
             onClick={(event) => {
               event.stopPropagation();
-              remove();
+              remove(event.currentTarget);
             }}
             style={{
               display: "inline-flex",
@@ -303,9 +345,9 @@ function editingColumn<T>(col: DataTableColumn<T>, ctx: EditingContext): ColumnT
               padding: 0,
               border: 0,
               background: "transparent",
-              color: token.colorError,
+              color: disabled ? token.colorTextDisabled : token.colorError,
               fontSize: 16,
-              cursor: "pointer",
+              cursor: disabled ? "not-allowed" : "pointer",
             }}
           >
             <MinusCircleFilled />
@@ -325,19 +367,20 @@ function editingColumn<T>(col: DataTableColumn<T>, ctx: EditingContext): ColumnT
     ),
     render: (_: unknown, row: T) => col.render(row),
     onHeaderCell: () => ({
-      draggable: true,
+      draggable: !disabled,
       tabIndex: 0,
       "data-column-id": col.id,
       "aria-label": `${name} column. Drag, or press left and right arrows, to move it${
         removable ? "; Delete removes it" : ""
       }.`,
       onDragStart: (event: DragEvent<HTMLElement>) => {
+        if (disabled) return;
         event.dataTransfer.effectAllowed = "move";
         event.dataTransfer.setData("text/plain", col.id);
         ctx.setDragId(col.id);
       },
       onDragOver: (event: DragEvent<HTMLElement>) => {
-        if (!ctx.dragId || ctx.dragId === col.id) return;
+        if (disabled || !ctx.dragId || ctx.dragId === col.id) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
         const side = sideOf(event);
@@ -346,7 +389,7 @@ function editingColumn<T>(col: DataTableColumn<T>, ctx: EditingContext): ColumnT
       onDragLeave: () => ctx.setDropTarget(null),
       onDrop: (event: DragEvent<HTMLElement>) => {
         event.preventDefault();
-        if (ctx.dragId) onChange(moveColumnId(ids, ctx.dragId, col.id, sideOf(event)));
+        if (ctx.dragId && !disabled) onChange(moveColumnId(ids, ctx.dragId, col.id, sideOf(event)));
         ctx.setDragId(null);
         ctx.setDropTarget(null);
       },
@@ -355,24 +398,18 @@ function editingColumn<T>(col: DataTableColumn<T>, ctx: EditingContext): ColumnT
         ctx.setDropTarget(null);
       },
       onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-        if (event.target !== event.currentTarget) return;
+        if (disabled || event.target !== event.currentTarget) return;
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
           event.preventDefault();
           onChange(shiftColumnId(ids, col.id, event.key === "ArrowLeft" ? -1 : 1));
-          // Reordering moves header nodes, which can drop focus: put it back.
-          const headerRow = event.currentTarget.parentElement;
-          requestAnimationFrame(() =>
-            headerRow
-              ?.querySelector<HTMLElement>(`th[data-column-id="${CSS.escape(col.id)}"]`)
-              ?.focus(),
-          );
+          focusLater(event.currentTarget, headerSelector(col.id));
         } else if ((event.key === "Delete" || event.key === "Backspace") && removable) {
           event.preventDefault();
-          remove();
+          remove(event.currentTarget);
         }
       },
       style: {
-        cursor: "grab",
+        cursor: disabled ? "default" : "grab",
         userSelect: "none",
         background: token.colorPrimaryBg,
         boxShadow: dropShadow,
@@ -384,13 +421,23 @@ function editingColumn<T>(col: DataTableColumn<T>, ctx: EditingContext): ColumnT
 
 const ADD_COLUMN_KEY = "__orca_add_column__";
 const PICKER_COLUMN_KEY = "__orca_new_column__";
+const ADD_BUTTON_SELECTOR = `th[data-column-id="${ADD_COLUMN_KEY}"] button`;
 
 /** The + at the right end of the header in edit mode. */
-function addColumn<T>({ disabled, onAdd }: { disabled: boolean; onAdd: () => void }): ColumnType<T> {
+function addColumn<T>({
+  disabled,
+  everyColumnShown,
+  onAdd,
+}: {
+  disabled: boolean;
+  everyColumnShown: boolean;
+  onAdd: () => void;
+}): ColumnType<T> {
   return {
     key: ADD_COLUMN_KEY,
     width: 56,
     align: "center",
+    onHeaderCell: () => ({ "data-column-id": ADD_COLUMN_KEY }) as HTMLAttributes<HTMLElement>,
     title: (
       <Button
         variant="soft"
@@ -399,7 +446,7 @@ function addColumn<T>({ disabled, onAdd }: { disabled: boolean; onAdd: () => voi
         onClick={onAdd}
         disabled={disabled}
         aria-label="Add column"
-        title={disabled ? "Every column is shown" : "Add column"}
+        title={everyColumnShown ? "Every column is shown" : "Add column"}
       />
     ),
     render: () => null,
@@ -410,7 +457,14 @@ function addColumn<T>({ disabled, onAdd }: { disabled: boolean; onAdd: () => voi
 function pickerColumn<T>(
   hidden: readonly DataTableColumn<T>[],
   token: EditingContext["token"],
-  { onPick, onDiscard }: { onPick: (id: string) => void; onDiscard: () => void },
+  {
+    onPick,
+    onDiscard,
+  }: {
+    /** `from`: an element in the header row, to put focus back in it. */
+    onPick: (id: string, from: Element) => void;
+    onDiscard: (from: Element) => void;
+  },
 ): ColumnType<T> {
   return {
     key: PICKER_COLUMN_KEY,
@@ -421,7 +475,7 @@ function pickerColumn<T>(
           type="button"
           aria-label="Discard new column"
           title="Discard"
-          onClick={onDiscard}
+          onClick={(event) => onDiscard(event.currentTarget)}
           style={{
             display: "inline-flex",
             flexShrink: 0,
@@ -458,14 +512,16 @@ function FieldPicker({
   onDiscard,
 }: {
   options: { value: string; label: string }[];
-  onPick: (id: string) => void;
-  onDiscard: () => void;
+  onPick: (id: string, from: Element) => void;
+  onDiscard: (from: Element) => void;
 }) {
   const selectRef = useRef<RefSelectProps>(null);
+  const hostEl = useRef<HTMLSpanElement | null>(null);
   const [live, setLive] = useState(false);
   const [open, setOpen] = useState(true);
   const hostRef = useCallback((host: HTMLSpanElement | null) => {
     if (!host || host.closest(".ant-table-measure-row")) return;
+    hostEl.current = host;
     setLive(true);
     requestAnimationFrame(() => selectRef.current?.focus());
   }, []);
@@ -481,9 +537,11 @@ function FieldPicker({
         aria-label="Field for the new column"
         style={{ flex: 1, minWidth: 0 }}
         options={options}
-        onChange={onPick}
+        onChange={(id) => {
+          if (hostEl.current) onPick(id, hostEl.current);
+        }}
         onKeyDown={(event) => {
-          if (event.key === "Escape") onDiscard();
+          if (event.key === "Escape") onDiscard(event.currentTarget);
         }}
       />
     </span>

@@ -55,8 +55,11 @@ describe("resolveColumnIds", () => {
     expect(resolveColumnIds([...catalog, { id: "fte" }], ["name", "title"])).toEqual(["name", "title"]);
   });
 
-  it("allows an empty saved list (only required columns remain)", () => {
-    expect(resolveColumnIds(catalog, [])).toEqual(["name"]);
+  it("falls back to the defaults when no saved id is in the catalog any more", () => {
+    expect(resolveColumnIds(catalog, [])).toEqual(defaultColumnIds(catalog));
+    expect(resolveColumnIds(catalog, ["gone", "renamed"])).toEqual(defaultColumnIds(catalog));
+    const noRequired: ColumnDescriptor[] = [{ id: "a" }, { id: "b", defaultHidden: true }];
+    expect(resolveColumnIds(noRequired, ["gone"])).toEqual(["a"]);
   });
 });
 
