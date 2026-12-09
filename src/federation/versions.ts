@@ -1,4 +1,6 @@
 // Canonical versions for the Orca federated platform.
+// React and react-router pins were checked against the local orca-subapps
+// fleet; re-confirm all pins against orca-host before the remote migrations.
 // Consumers pin these exact versions in package.json; the federation config
 // emits compatible ranges with `strictVersion: false` so rolling deploys reuse
 // whichever singleton loaded first.

@@ -1,4 +1,7 @@
 import type { federation } from "@module-federation/vite";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import pkg from "../../package.json" with { type: "json" };
 import { ORCA_PLATFORM_VERSIONS, ORCA_BUILD_TOOL_VERSIONS } from "./versions";
 
@@ -20,6 +23,19 @@ function toCompatibleRange(exactVersion: string): string {
   return major === "0" ? `^0.${minor}` : `^${major}`;
 }
 
+// Optional shared packages are only safe to share when the consumer installs
+// them. MUI is used by some remotes but not all; sharing it unconditionally
+// makes Rollup fail to resolve "@mui/material" in MUI-free apps.
+function isPackageInstalled(name: string): boolean {
+  const consumerRequire = createRequire(pathToFileURL(path.join(process.cwd(), "package.json")).href);
+  try {
+    consumerRequire.resolve(`${name}/package.json`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function getOrcaSharedDeps(
   overrides: Record<string, SharedItemConfig | false> = {},
 ): Record<string, SharedItemConfig> {
@@ -37,11 +53,6 @@ export function getOrcaSharedDeps(
       strictVersion: false,
       requiredVersion: toCompatibleRange(ORCA_PLATFORM_VERSIONS["react-router"]),
     },
-    "@mui/material": {
-      singleton: true,
-      strictVersion: false,
-      requiredVersion: toCompatibleRange(ORCA_PLATFORM_VERSIONS["@mui/material"]),
-    },
     "@tanstack/react-query": {
       singleton: true,
       strictVersion: false,
@@ -53,6 +64,14 @@ export function getOrcaSharedDeps(
       requiredVersion: toCompatibleRange(pkg.version),
     },
   };
+
+  if (isPackageInstalled("@mui/material")) {
+    baseShared["@mui/material"] = {
+      singleton: true,
+      strictVersion: false,
+      requiredVersion: toCompatibleRange(ORCA_PLATFORM_VERSIONS["@mui/material"]),
+    };
+  }
 
   for (const [key, value] of Object.entries(overrides)) {
     if (value === false) {
