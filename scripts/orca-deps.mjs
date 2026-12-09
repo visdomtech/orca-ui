@@ -3,35 +3,62 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { ORCA_PLATFORM_VERSIONS, ORCA_BUILD_TOOL_VERSIONS } from "../dist/federation.mjs";
+import {
+  ORCA_PLATFORM_VERSIONS,
+  ORCA_BUILD_TOOL_VERSIONS,
+  ORCA_UI_VERSION,
+} from "../dist/federation.mjs";
 
 const mode = process.argv[2]; // "sync" | "check"
 const pkgPath = path.resolve(process.cwd(), "package.json");
 const pkgJson = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
 const appRequire = createRequire(pathToFileURL(pkgPath).href);
 
-function declaredSection(pkg, name) {
+const OPTIONAL_PACKAGES = new Set(["@mui/material"]);
+const RUNTIME_PACKAGES = new Set([
+  ...Object.keys(ORCA_PLATFORM_VERSIONS).filter((name) => !OPTIONAL_PACKAGES.has(name)),
+  "@doublefin/orca-ui",
+]);
+const BUILD_PACKAGES = new Set(Object.keys(ORCA_BUILD_TOOL_VERSIONS));
+
+const ALL_EXPECTED = {
+  ...ORCA_PLATFORM_VERSIONS,
+  ...ORCA_BUILD_TOOL_VERSIONS,
+  "@doublefin/orca-ui": ORCA_UI_VERSION,
+};
+
+function declaredSection(pkg, name, fallback) {
   if (pkg.dependencies?.[name]) return "dependencies";
   if (pkg.devDependencies?.[name]) return "devDependencies";
-  return name === "react" || name === "react-dom" ? "dependencies" : null;
+  return fallback;
 }
 
 if (mode === "sync") {
   pkgJson.dependencies ??= {};
   pkgJson.devDependencies ??= {};
 
+  // Optional packages are only rewritten when the consumer already declares
+  // them; adding MUI would force a share into MUI-free apps.
   for (const [name, exactVersion] of Object.entries(ORCA_PLATFORM_VERSIONS)) {
-    const section = declaredSection(pkgJson, name);
-    if (section) {
-      pkgJson[section][name] = exactVersion;
+    if (OPTIONAL_PACKAGES.has(name)) {
+      const section = declaredSection(pkgJson, name);
+      if (section) pkgJson[section][name] = exactVersion;
+      continue;
     }
+    const section = declaredSection(pkgJson, name, "dependencies");
+    pkgJson[section][name] = exactVersion;
+  }
+
+  // Sync is also a bootstrap: a consumer that does not declare the package yet
+  // gets it at the authority's own version. Skip self when run inside orca-ui.
+  if (pkgJson.name !== "@doublefin/orca-ui") {
+    const section = declaredSection(pkgJson, "@doublefin/orca-ui", "dependencies");
+    pkgJson[section]["@doublefin/orca-ui"] = ORCA_UI_VERSION;
   }
 
   for (const [name, exactVersion] of Object.entries(ORCA_BUILD_TOOL_VERSIONS)) {
-    if (pkgJson.devDependencies[name] || pkgJson.dependencies[name]) {
-      const target = pkgJson.dependencies[name] ? "dependencies" : "devDependencies";
-      pkgJson[target][name] = exactVersion;
-    }
+    const section = declaredSection(pkgJson, name, "devDependencies");
+    pkgJson[section][name] = exactVersion;
   }
 
   fs.writeFileSync(pkgPath, JSON.stringify(pkgJson, null, 2) + "\n");
@@ -41,11 +68,16 @@ if (mode === "sync") {
 
 if (mode === "check") {
   const errors = [];
-  const allExpected = { ...ORCA_PLATFORM_VERSIONS, ...ORCA_BUILD_TOOL_VERSIONS };
 
-  for (const [name, expected] of Object.entries(allExpected)) {
+  for (const [name, expected] of Object.entries(ALL_EXPECTED)) {
     const declared = pkgJson.dependencies?.[name] ?? pkgJson.devDependencies?.[name];
-    if (!declared) continue;
+
+    if (!declared) {
+      if (RUNTIME_PACKAGES.has(name) || BUILD_PACKAGES.has(name)) {
+        errors.push(`${name}: not declared in dependencies or devDependencies`);
+      }
+      continue;
+    }
 
     if (declared !== expected) {
       errors.push(`${name}: package.json declares "${declared}", expected exact "${expected}"`);
