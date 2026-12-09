@@ -164,6 +164,9 @@ describe("useColumnEditor", () => {
     expect(result.current.saving).toBe(true);
     act(() => result.current.setDraft(["name"]));
     expect(result.current.visibleColumnIds).toEqual(["name", "title"]);
+    act(() => result.current.cancel());
+    expect(result.current.editing).toBe(true);
+    await act(() => result.current.done());
 
     await act(async () => {
       pending.resolve();

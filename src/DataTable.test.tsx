@@ -172,6 +172,20 @@ describe("DataTable column edit mode", () => {
     expect(screen.getByRole("button", { name: "Remove column Title" })).toHaveProperty("disabled", true);
     expect(screen.getByRole("button", { name: "Add column" })).toHaveProperty("disabled", true);
     expect(header("title").getAttribute("draggable")).toBe("false");
+
+    fireEvent.dragStart(header("title"), { dataTransfer: { setData: () => undefined, effectAllowed: "" } });
+    fireEvent.drop(header("location"), { clientX: 0 });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(header("title").style.opacity).toBe("1");
+  });
+
+  it("closes the new column's field picker when the headers lock", async () => {
+    const props = { data: rows.slice(0, 1), columns, rowKey: (r: Row) => r.id, visibleColumnIds: ["name", "title"] };
+    const { rerender } = render(<DataTable<Row> {...props} columnEditing={{ onChange: () => undefined }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add column" }));
+    await screen.findByRole("combobox", { name: "Field for the new column" });
+    rerender(<DataTable<Row> {...props} columnEditing={{ onChange: () => undefined, disabled: true }} />);
+    expect(screen.queryByRole("combobox", { name: "Field for the new column" })).toBeNull();
   });
 
   it("adds a hidden column with + and focuses its header", async () => {
@@ -197,6 +211,17 @@ describe("DataTable column edit mode", () => {
     act(() => {
       fireEvent.keyDown(combobox, { key: "Escape" });
     });
+    expect(screen.queryByRole("combobox", { name: "Field for the new column" })).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add column" })));
+  });
+
+  it("discards a new column with its remove button and returns focus to +", async () => {
+    const onChange = vi.fn();
+    render(<EditableTable initial={["name", "title"]} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add column" }));
+    await screen.findByRole("combobox", { name: "Field for the new column" });
+    fireEvent.click(screen.getByRole("button", { name: "Discard new column" }));
     expect(screen.queryByRole("combobox", { name: "Field for the new column" })).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add column" })));

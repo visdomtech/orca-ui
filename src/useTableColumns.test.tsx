@@ -72,6 +72,27 @@ describe("useTableColumns", () => {
     expect(result.current.visibleColumnIds).toEqual(DEFAULTS);
   });
 
+  it("stays ready with the loaded columns when a background refetch fails", async () => {
+    let call = 0;
+    const store = fakeStore({
+      load: vi.fn(async () => {
+        call += 1;
+        if (call === 1) return ["name", "email"];
+        throw new Error("offline");
+      }),
+    });
+    const { result, client } = setup({ store });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+
+    await act(() => client.refetchQueries().catch(() => undefined));
+    // The hook retries once, after about a second.
+    await waitFor(() => expect(call).toBe(3), { timeout: 3000 });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(result.current.visibleColumnIds).toEqual(["name", "email"]);
+    expect(result.current.ready).toBe(true);
+    expect(result.current.loadError).toBeNull();
+  });
+
   it("does not load, and is not ready, when disabled", () => {
     const store = fakeStore();
     const { result } = setup({ store, enabled: false });
@@ -103,6 +124,50 @@ describe("useTableColumns", () => {
     });
     await waitFor(() => expect(result.current.saveError).toBe(failure));
     expect(result.current.visibleColumnIds).toEqual(["name", "title"]);
+  });
+
+  it("loads again when a save made during the first load fails", async () => {
+    let call = 0;
+    const firstLoad = deferred<string[] | null>();
+    const store = fakeStore({
+      load: vi.fn(() => (++call === 1 ? firstLoad.promise : Promise.resolve(["name", "email"]))),
+      save: vi.fn(async () => Promise.reject(new Error("HTTP 403"))),
+    });
+    const { result } = setup({ store });
+
+    await act(async () => {
+      await result.current.save(["name"]).catch(() => undefined);
+    });
+    firstLoad.resolve(["name", "title"]);
+
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.visibleColumnIds).toEqual(["name", "email"]);
+  });
+
+  it("does not let a load that starts during the save overwrite it", async () => {
+    let call = 0;
+    const slowRefetch = deferred<string[] | null>();
+    const save = deferred<void>();
+    const store = fakeStore({
+      load: vi.fn(() => (++call === 1 ? Promise.resolve(["name", "title"]) : slowRefetch.promise)),
+      save: vi.fn(() => save.promise),
+    });
+    const { result, client } = setup({ store });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+
+    let saving!: Promise<void>;
+    act(() => {
+      saving = result.current.save(["name", "location"]);
+    });
+    act(() => void client.refetchQueries());
+    await act(async () => {
+      save.resolve();
+      await saving;
+    });
+    await act(async () => slowRefetch.resolve(["name", "title"]));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    expect(result.current.visibleColumnIds).toEqual(["name", "location"]);
   });
 
   it("does not let a load that was in flight during the save overwrite it", async () => {

@@ -25,6 +25,7 @@ export interface ColumnEditor {
   /** Replaces the draft (DataTable's columnEditing.onChange). Ignored while saving. */
   setDraft: (columnIds: string[]) => void;
   start: () => void;
+  /** Leaves edit mode without saving. Ignored while saving. */
   cancel: () => void;
   /** Saves the draft when it differs from what editing started from, then leaves edit mode. */
   done: () => Promise<void>;
@@ -61,6 +62,8 @@ export function useColumnEditor({ value, defaultValue, onSave, disabled = false 
   // Read by setDraft, which must stay stable for DataTable.
   const savingRef = useRef(false);
 
+  // Follow `value` while the draft is untouched. (While saving the draft
+  // always differs from base; `!saving` just keeps that explicit.)
   if (session && !saving && sameColumnIds(session.ids, session.base) && !sameColumnIds(session.base, value)) {
     setSession({ base: value, ids: value });
   }

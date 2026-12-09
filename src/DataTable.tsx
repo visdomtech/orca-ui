@@ -132,6 +132,8 @@ export function DataTable<T>({
     setDragId(null);
     setDropTarget(null);
   }
+  // Locked headers (e.g. while saving) cannot take a new column: drop the picker.
+  if (adding && columnEditing?.disabled) setAdding(false);
 
   const shownColumns = useMemo(() => {
     if (!visibleColumnIds) return columns.filter((c) => !c.defaultHidden || c.hideable === false);
