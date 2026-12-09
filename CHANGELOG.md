@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/visdomtech/orca-ui/compare/v1.6.0...v1.7.0) (2026-12-09)
+
+
+### Features
+
+* **federation:** share antd and hard-require orca-ui ^1.6.0 ([#41](https://github.com/visdomtech/orca-ui/issues/41)) ([baafa30](https://github.com/visdomtech/orca-ui/commit/baafa30765627b6912f70e2cd47d9edd2aaabb64))
+
 ## [1.6.0](https://github.com/visdomtech/orca-ui/compare/v1.5.0...v1.6.0) (2026-12-09)
 
 
