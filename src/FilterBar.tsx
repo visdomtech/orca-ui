@@ -100,40 +100,68 @@ function MultiDropdown({
   const selected = new Set(value);
   const active = value.length > 0;
 
+  // `popupRender` replaces antd's dropdown menu, and with it the menu's surface,
+  // so the panel draws its own: elevated background, radius and shadow. Long
+  // option lists scroll inside the panel; Clear / Done stay pinned below them.
   const panel = (
-    <div style={{ minWidth: 240, padding: 4 }}>
-      {spec.options.map((o) => {
-        const checked = selected.has(o.value);
-        return (
-          <div
-            key={o.value}
-            onClick={() => {
-              const next = new Set(selected);
-              if (checked) next.delete(o.value);
-              else next.add(o.value);
-              onChange(Array.from(next));
-            }}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "6px 12px",
-              cursor: "pointer",
-              borderRadius: token.borderRadius,
-              fontSize: 14,
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = token.colorFillTertiary)}
-            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-          >
-            <Checkbox checked={checked} />
-            <span style={{ flexGrow: 1 }}>{o.label}</span>
-            {typeof o.count === "number" && (
-              <span style={{ fontSize: 12, color: token.colorTextSecondary }}>{o.count}</span>
-            )}
-          </div>
-        );
-      })}
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 4, padding: "4px 8px" }}>
+    <div
+      style={{
+        minWidth: 240,
+        maxWidth: 360,
+        display: "flex",
+        flexDirection: "column",
+        background: token.colorBgElevated,
+        borderRadius: token.borderRadiusLG,
+        boxShadow: token.boxShadowSecondary,
+        border: `1px solid ${token.colorBorderSecondary}`,
+        overflow: "hidden",
+      }}
+    >
+      <div style={{ maxHeight: "min(360px, 50vh)", overflowY: "auto", padding: 4 }}>
+        {spec.options.map((o) => {
+          const checked = selected.has(o.value);
+          return (
+            <div
+              key={o.value}
+              onClick={() => {
+                const next = new Set(selected);
+                if (checked) next.delete(o.value);
+                else next.add(o.value);
+                onChange(Array.from(next));
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "6px 12px",
+                cursor: "pointer",
+                borderRadius: token.borderRadius,
+                fontSize: 14,
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.background = token.colorFillTertiary)}
+              onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+            >
+              <Checkbox checked={checked} />
+              {/* minWidth 0 lets a long label wrap inside the panel's maxWidth
+                  instead of widening the row and scrolling the list sideways. */}
+              <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{o.label}</span>
+              {typeof o.count === "number" && (
+                <span style={{ flexShrink: 0, fontSize: 12, color: token.colorTextSecondary }}>
+                  {o.count}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          padding: "8px 12px",
+          borderTop: `1px solid ${token.colorBorderSecondary}`,
+        }}
+      >
         <AntButton type="text" size="small" onClick={() => onChange([])}>
           Clear
         </AntButton>
