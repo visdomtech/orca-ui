@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.6.0](https://github.com/visdomtech/orca-ui/compare/v1.5.0...v1.6.0) (2026-12-09)
+
+
+### Features
+
+* **federation:** add shared options factory and version CLI ([#39](https://github.com/visdomtech/orca-ui/issues/39)) ([e2c1afa](https://github.com/visdomtech/orca-ui/commit/e2c1afaa5784c572dca31b5becc87b030c11c49a))
+
+
+### Bug Fixes
+
+* drop unused MUI and Emotion dependencies ([#37](https://github.com/visdomtech/orca-ui/issues/37)) ([3140a96](https://github.com/visdomtech/orca-ui/commit/3140a96e24e8724aa5c968dc851792066becd2ae))
+
 ## [1.5.0](https://github.com/visdomtech/orca-ui/compare/v1.4.4...v1.5.0) (2026-12-09)
 
 
