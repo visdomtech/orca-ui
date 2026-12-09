@@ -25,11 +25,11 @@ Current exact pins live in `src/federation/versions.ts`:
 
 ```ts
 export const ORCA_PLATFORM_VERSIONS = {
-  react: "19.2.8",
-  "react-dom": "19.2.8",
+  react: "19.2.7",
+  "react-dom": "19.2.7",
   "react-router": "8.5.1",
-  "@mui/material": "9.5.0",
-  "@tanstack/react-query": "5.101.0",
+  "@mui/material": "9.6.0",
+  "@tanstack/react-query": "5.102.8",
 } as const;
 
 export const ORCA_BUILD_TOOL_VERSIONS = {
@@ -37,7 +37,9 @@ export const ORCA_BUILD_TOOL_VERSIONS = {
 } as const;
 ```
 
-These pins were checked against local sub-apps for React and React Router. Confirm the full set against `orca-host` before migrating remotes. To change a fleet version, change it here and release `@doublefin/orca-ui`; do not edit each app.
+These pins were verified on 2026-12-09 against the host lock and all twelve remote locks. React and React DOM are `19.2.7` everywhere; the fleet aligned on that exact version to prevent Module Federation #527. Router, MUI, and Query are the highest locked versions. To change a fleet version, change it here and release `@doublefin/orca-ui`; do not edit each app.
+
+The host is still on `@doublefin/orca-ui@0.5.0`. It must reach `1.5.0` before it can import `@doublefin/orca-ui/federation`. The `1.5.0` package also requires `antd@6` and `@ant-design/icons@6`; the host keeps its MUI and Emotion packages because its own pages still use MUI.
 
 ## Install and sync an app
 
@@ -62,13 +64,15 @@ pnpm install
 npx orca-deps check
 ```
 
-`sync` only updates packages that are already declared:
+`sync` repairs the package.json it is run against:
 
 - Platform packages in `dependencies` or `devDependencies` are rewritten to the exact pin.
-- `react` and `react-dom` are added to `dependencies` if missing.
-- It does not add missing MUI, router, or query entries, does not update `peerDependencies`, and does not remove `@emotion/*`.
+- Missing `react`, `react-dom`, `react-router`, `@tanstack/react-query`, and `@doublefin/orca-ui` are added to `dependencies`.
+- Missing `@module-federation/vite` is added to `devDependencies`.
+- It skips `@doublefin/orca-ui` when run inside orca-ui itself.
+- It does not add MUI, update `peerDependencies`, or remove `@emotion/*`.
 
-`orca-deps check` also skips packages the app does not declare. A missing platform dependency is not reported as drift; it only verifies declared entries and their installed versions.
+`orca-deps check` now requires the core runtime packages and the MF plugin. A missing `react`, `react-dom`, `react-router`, `@tanstack/react-query`, `@doublefin/orca-ui`, or `@module-federation/vite` is reported as an error. MUI remains optional: it is checked only when the app declares it.
 
 Gate the build so CI catches drift. Put the check in the build script instead of a `prebuild` hook: pre-script behavior differs between package managers.
 
@@ -146,16 +150,18 @@ createOrcaFederationOptions({
 });
 ```
 
-Router v7 app that cannot move to v8 yet:
+Legacy router app that cannot move to v8 yet:
 
 ```ts
 createOrcaFederationOptions({
-  name: "org-chart-planning",
+  name: "legacy-router-app",
   sharedOverrides: {
     "react-router": { singleton: false, requiredVersion: "^7.18.2" },
   },
 });
 ```
+
+No current app needs this: `org-chart-planning` is already on `react-router 8.5.1`.
 
 The factory only adds `@mui/material` when the app can resolve it. Do not force MUI through an override in an app that has not installed it: Rollup fails with `failed to resolve import "@mui/material"`.
 
@@ -166,9 +172,11 @@ The factory only adds `@mui/material` when the app can resolve it. Do not force 
 `loaded-first` makes deployment order matter.
 
 1. Release `@doublefin/orca-ui` with the canonical pins.
-2. Deploy `orca-host` first with the new factory and pins.
+2. Upgrade `orca-host` to `@doublefin/orca-ui@1.5.0`, add `antd@6` and `@ant-design/icons@6`, keep MUI/Emotion, then deploy with the new factory and pins.
 3. Deploy remotes one at a time. Each remote must run `orca-deps check` before build.
 4. Keep host and remotes on the same React minor/patch. The runtime range is `^19`; the exact pin is what prevents drift.
+
+MUI-based apps keep `@emotion/react` and `@emotion/styled`; the factory stopped sharing Emotion, it does not remove the packages.
 
 ## Verify a deployment
 
@@ -188,6 +196,7 @@ The factory only adds `@mui/material` when the app can resolve it. Do not force 
 | `Rollup failed to resolve import "@mui/material"` | The app has no MUI install, but a share/override asks for it | Remove the MUI share or install MUI; the factory auto-detects |
 | `unable to resolve installed package.json from node_modules` | The package does not export `./package.json` | Update the package or add `"./package.json": "./package.json"` to its exports |
 | `Version drift detected` | `package.json` or `node_modules` does not match the pins | Run `orca-deps sync`, reinstall, then `orca-deps check` |
+| `not declared in dependencies or devDependencies` | A required core package or the MF plugin is missing | Run `orca-deps sync`, install, then `orca-deps check` |
 | Version drift is only in `node_modules` | `sync` changed `package.json`, but install did not run | Run the install command for the app's package manager |
 | Minified React Error #527 | Two React copies, or a missing React subpath share | Use the factory on host and remote; keep pins exact; deploy host first |
 | Remote still loads a different React | Host deployed after the remote, or one side bypassed `loaded-first` | Deploy host first; remove local `shared` and `shareStrategy` overrides |
@@ -197,6 +206,7 @@ The factory only adds `@mui/material` when the app can resolve it. Do not force 
 ## Current limits
 
 - This entry is Phase 1 of the federation plan: it establishes orca-ui as the authority. Host and remote migrations, CI drift gates, and retiring `orca-subapps/sync-versions.mjs` are separate work.
-- `orca-subapps` still has its own `sync-versions.mjs` and root version manifest. Until that is retired, two authorities exist; do not run both against the same app without deciding which wins.
+- The host is on `@doublefin/orca-ui@0.5.0` until Phase 2. Do not point it at the factory before that upgrade.
+- `orca-subapps` still has its own `sync-versions.mjs` and root version manifest. Until Phase 3 removes it, two authorities exist; do not run both against the same app.
 - The CLI has no automated tests. It is verified manually with `sync`, `check`, and a real Vite build.
 - Version pins are code constants. A pin change requires releasing orca-ui, then syncing each app.
