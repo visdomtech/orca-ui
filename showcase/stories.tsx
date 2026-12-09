@@ -95,7 +95,7 @@ import { OrgChart, type OrgChartNodeInput } from "@orca-ui/org-chart";
 
 import { StoryPanel, Variant } from "./StoryPanel";
 
-// ── MUI → antd/HTML shims ────────────────────────────────────────────
+// ── Legacy sx → antd/HTML shims ──────────────────────────────────────
 // These shims translate the sx/variant conventions used across the showcase
 // to plain CSS + antd Typography so stories don't need to be rewritten.
 
@@ -111,7 +111,7 @@ function sxToStyle(sx: SxLike | SxLike[] | undefined): CSSProperties {
   for (const s of list) {
     if (!s || typeof s !== "object") continue;
     for (const [k, v] of Object.entries(s)) {
-      // Map MUI spacing shortcuts to px
+      // Map spacing shortcuts to px
       if (["p", "px", "py", "pt", "pb", "pl", "pr", "m", "mx", "my", "mt", "mb", "ml", "mr", "gap"].includes(k)) {
         const n = spacingNum(v);
         if (n === undefined) continue;
@@ -714,7 +714,7 @@ export function TabsStory() {
 
 export function TooltipStory() {
   return (
-    <StoryPanel title="Tooltip" description="Thin wrapper over MUI Tooltip; no-op when content is empty.">
+    <StoryPanel title="Tooltip" description="Thin wrapper over antd Tooltip; no-op when content is empty.">
       <Variant label="Placements">
         <Tooltip content="top (default)"><Button>Top</Button></Tooltip>
         <Tooltip content="bottom" placement="bottom"><Button>Bottom</Button></Tooltip>
