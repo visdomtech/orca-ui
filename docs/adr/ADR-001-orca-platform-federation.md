@@ -40,7 +40,7 @@ The first release of this entry keeps `@doublefin/orca-ui` at `1.5.0` in the wor
 
 Checked the host lock and all twelve remote locks before setting the pins:
 
-- React and React DOM resolve to `19.2.7` in every app. The fleet aligned on that exact version to fix Module Federation Error #527; `19.2.8` is a separate upgrade that needs a new runtime check.
+- React and React DOM resolve to `19.2.7` in every host and remote app. The fleet aligned on that exact version to fix Module Federation Error #527; `19.2.8` is a separate upgrade that needs a new runtime check.
 - `react-router` is `8.3.0` in the host and most remotes; `8.5.1` is the highest locked version and the host upgrades first.
 - `@mui/material` ranges from `9.2.0` to `9.6.0`; `9.6.0` is the highest.
 - `@tanstack/react-query` ranges from `5.101.0` to `5.102.8`; `5.102.8` is the highest locked consumer version.

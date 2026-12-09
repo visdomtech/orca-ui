@@ -37,7 +37,7 @@ export const ORCA_BUILD_TOOL_VERSIONS = {
 } as const;
 ```
 
-These pins were verified on 2026-12-09 against the host lock and all twelve remote locks. React and React DOM are `19.2.7` everywhere; the fleet aligned on that exact version to prevent Module Federation #527. Router, MUI, and Query are the highest locked versions. To change a fleet version, change it here and release `@doublefin/orca-ui`; do not edit each app.
+These pins were verified on 2026-12-09 against the host lock and all twelve remote locks. React and React DOM are `19.2.7` everywhere; the fleet aligned on that exact version to prevent Module Federation #527. Router, MUI, and Query are the highest locked host/remote versions. To change a fleet version, change it here and release `@doublefin/orca-ui`; do not edit each app.
 
 The host is still on `@doublefin/orca-ui@0.5.0`. It must reach `1.5.0` before it can import `@doublefin/orca-ui/federation`. The `1.5.0` package also requires `antd@6` and `@ant-design/icons@6`; the host keeps its MUI and Emotion packages because its own pages still use MUI.
 
