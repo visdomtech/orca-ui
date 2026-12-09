@@ -34,7 +34,7 @@ Add `@doublefin/orca-ui/federation` as a Node-only entry point and make it the p
 6. **CLI enforcement.** `orca-deps sync` rewrites declared platform versions, adds missing core runtime packages, and adds the pinned MF plugin; `orca-deps check` compares declarations and installed versions, fails on missing core entries, and exits non-zero on drift. Apps run `orca-deps check` before `vite build`.
 7. **orca-ui stays MUI-free.** The change does not re-add `@mui/material` or `@emotion/*` to orca-ui's peer dependencies. MUI remains a federated dependency only for apps that actually use it.
 
-The first release of this entry keeps `@doublefin/orca-ui` at `1.5.0` in the working tree; release-please assigns the published version.
+The published release is `@doublefin/orca-ui@1.6.0`; release-please assigned the minor version after the federation factory merged.
 
 ## Verification (2026-12-09)
 
@@ -44,7 +44,7 @@ Checked the host lock and all twelve remote locks before setting the pins:
 - `react-router` is `8.3.0` in the host and most remotes; `8.5.1` is the highest locked version and the host upgrades first.
 - `@mui/material` ranges from `9.2.0` to `9.6.0`; `9.6.0` is the highest.
 - `@tanstack/react-query` ranges from `5.101.0` to `5.102.8`; `5.102.8` is the highest locked consumer version.
-- `@doublefin/orca-ui` is `0.5.0` in the host and `1.4.4` in the remotes; the host must upgrade to `1.5.0` before it can use the `./federation` export.
+- `@doublefin/orca-ui` is `0.5.0` in the host and `1.4.4` in the remotes; the host must upgrade to `1.6.0` before it can use the `./federation` export.
 
 ## Alternatives Considered
 
@@ -76,7 +76,7 @@ Checked the host lock and all twelve remote locks before setting the pins:
 
 - Apps must install the pinned versions, run `orca-deps sync`, and gate builds with `orca-deps check`.
 - `loaded-first` means the first loaded copy wins. `orca-host` must deploy with the canonical versions before remotes switch over.
-- The host must move from `@doublefin/orca-ui@0.5.0` to `1.5.0` before it can use the factory. `1.5.0` also requires `antd@6` and `@ant-design/icons@6`; the host keeps its MUI and Emotion dependencies because its own pages still use MUI.
+- The host must move from `@doublefin/orca-ui@0.5.0` to `1.6.0` before it can use the factory. `1.6.0` also requires `antd@6` and `@ant-design/icons@6`; the host keeps its MUI and Emotion dependencies because its own pages still use MUI.
 - `orca-deps` runs against `process.cwd()`: commands must run from the app root, not a monorepo root.
 - `orca-deps check` resolves `name/package.json`; packages that do not export `package.json` fail the check. `@doublefin/orca-ui` now exports it.
 - `sync` rewrites declared platform packages, adds missing `react`, `react-dom`, `react-router`, `@tanstack/react-query`, `@doublefin/orca-ui`, and `@module-federation/vite`, and skips `@doublefin/orca-ui` when run inside orca-ui itself. It does not add MUI, update `peerDependencies`, or remove `@emotion/*`.
@@ -84,5 +84,5 @@ Checked the host lock and all twelve remote locks before setting the pins:
 - Apps that use MUI keep `@emotion/react` and `@emotion/styled`; the factory stops sharing Emotion, it does not remove the packages.
 - The `@doublefin/orca-ui` shared entry uses the package version captured at build time (`^1` today). A release build must run before publishing.
 - Until `orca-subapps` retires `sync-versions.mjs`, two version authorities exist. The approved migration removes that script and its root manifest; do not run both against the same app.
-- Current pins are `react`/`react-dom` `19.2.7`, `react-router` `8.5.1`, `@mui/material` `9.6.0`, `@tanstack/react-query` `5.102.8`, `@doublefin/orca-ui` `1.5.0`, and `@module-federation/vite` `1.23.10`.
+- Current pins are `react`/`react-dom` `19.2.7`, `react-router` `8.5.1`, `@mui/material` `9.6.0`, `@tanstack/react-query` `5.102.8`, `@doublefin/orca-ui` `1.6.0`, and `@module-federation/vite` `1.23.10`.
 - Host/remote migration, the CI drift gate, and retirement of `orca-subapps/sync-versions.mjs` remain follow-up work.

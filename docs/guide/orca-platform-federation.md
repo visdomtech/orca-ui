@@ -39,7 +39,7 @@ export const ORCA_BUILD_TOOL_VERSIONS = {
 
 These pins were verified on 2026-12-09 against the host lock and all twelve remote locks. React and React DOM are `19.2.7` everywhere; the fleet aligned on that exact version to prevent Module Federation #527. Router, MUI, and Query are the highest locked host/remote versions. To change a fleet version, change it here and release `@doublefin/orca-ui`; do not edit each app.
 
-The host is still on `@doublefin/orca-ui@0.5.0`. It must reach `1.5.0` before it can import `@doublefin/orca-ui/federation`. The `1.5.0` package also requires `antd@6` and `@ant-design/icons@6`; the host keeps its MUI and Emotion packages because its own pages still use MUI.
+A host on `@doublefin/orca-ui@0.5.0` must reach `1.6.0` before it can import `@doublefin/orca-ui/federation`. The `1.6.0` package also requires `antd@6` and `@ant-design/icons@6`; the host keeps its MUI and Emotion packages because its own pages still use MUI.
 
 ## Install and sync an app
 
@@ -172,7 +172,7 @@ The factory only adds `@mui/material` when the app can resolve it. Do not force 
 `loaded-first` makes deployment order matter.
 
 1. Release `@doublefin/orca-ui` with the canonical pins.
-2. Upgrade `orca-host` to `@doublefin/orca-ui@1.5.0`, add `antd@6` and `@ant-design/icons@6`, keep MUI/Emotion, then deploy with the new factory and pins.
+2. Upgrade `orca-host` to `@doublefin/orca-ui@1.6.0`, add `antd@6` and `@ant-design/icons@6`, keep MUI/Emotion, then deploy with the new factory and pins.
 3. Deploy remotes one at a time. Each remote must run `orca-deps check` before build.
 4. Keep host and remotes on the same React minor/patch. The runtime range is `^19`; the exact pin is what prevents drift.
 
