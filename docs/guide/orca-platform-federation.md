@@ -9,16 +9,17 @@ Use it from `vite.config.ts`. The entry is Node-only: it never imports React com
 `createOrcaFederationOptions()` returns a `@module-federation/vite` options object with:
 
 - `shareStrategy: "loaded-first"`
-- `singleton: true` and `strictVersion: false` on every shared package
-- Compatible ranges derived from the exact pins: `^19`, `^8`, `^9`, `^5`, `^1`
+- `singleton: true` on every shared package; `strictVersion: false` except for `@doublefin/orca-ui`
+- Compatible ranges derived from the exact pins: `^19`, `^8`, `^6`, `^9`, `^5`, `^1.6.0`
 
 | Shared entry | Required range | Notes |
 |---|---|---|
 | `react`, `react/jsx-runtime`, `react/jsx-dev-runtime` | `^19` | Separate entries prevent duplicate JSX runtimes |
 | `react-dom`, `react-dom/client` | `^19` | `react-dom/client` is shared explicitly |
 | `react-router` | `^8` | v7 apps need an explicit override (see below) |
+| `antd` | `^6` | Keeps orca-ui's antd components on the app's `ConfigProvider` |
 | `@tanstack/react-query` | `^5` | |
-| `@doublefin/orca-ui` | `^1` | Version is captured from the package at build time |
+| `@doublefin/orca-ui` | `^1.6.0` | Hard-required with `strictVersion: true`; an older host fails at startup |
 | `@mui/material` | `^9` | Added only when the consumer has MUI installed |
 
 Current exact pins live in `src/federation/versions.ts`:
@@ -28,6 +29,7 @@ export const ORCA_PLATFORM_VERSIONS = {
   react: "19.2.7",
   "react-dom": "19.2.7",
   "react-router": "8.5.1",
+  antd: "6.7.3",
   "@mui/material": "9.6.0",
   "@tanstack/react-query": "5.102.8",
 } as const;
@@ -37,9 +39,9 @@ export const ORCA_BUILD_TOOL_VERSIONS = {
 } as const;
 ```
 
-These pins were verified on 2026-12-09 against the host lock and all twelve remote locks. React and React DOM are `19.2.7` everywhere; the fleet aligned on that exact version to prevent Module Federation #527. Router, MUI, and Query are the highest locked host/remote versions. To change a fleet version, change it here and release `@doublefin/orca-ui`; do not edit each app.
+These pins were verified on 2026-12-09 against the host lock and all twelve remote locks. React and React DOM are `19.2.7` everywhere; the fleet aligned on that exact version to prevent Module Federation #527. Router, MUI, antd, and Query are the highest locked host/remote versions. To change a fleet version, change it here and release `@doublefin/orca-ui`; do not edit each app.
 
-A host on `@doublefin/orca-ui@0.5.0` must reach `1.6.0` before it can import `@doublefin/orca-ui/federation`. The `1.6.0` package also requires `antd@6` and `@ant-design/icons@6`; the host keeps its MUI and Emotion packages because its own pages still use MUI.
+A host on `@doublefin/orca-ui@0.5.0` must reach `1.6.0` before it can import `@doublefin/orca-ui/federation`. The `1.6.0` package also requires `antd@6` and `@ant-design/icons@6`; the host keeps its MUI and Emotion packages because its own pages still use MUI. The `antd` share only takes effect when the host also runs the release that shares it; until then, remotes fall back to their own antd copy.
 
 ## Install and sync an app
 
@@ -202,11 +204,11 @@ MUI-based apps keep `@emotion/react` and `@emotion/styled`; the factory stopped 
 | Remote still loads a different React | Host deployed after the remote, or one side bypassed `loaded-first` | Deploy host first; remove local `shared` and `shareStrategy` overrides |
 | MUI absent from the share scope | The app does not install MUI | Expected for MUI-free apps; install MUI only if the app imports it |
 | `Cannot find module '../dist/federation.mjs'` | Running the CLI from an unbuilt source checkout | Run `bun run build` in orca-ui before using the CLI from source |
+| `does not satisfy the requirement of ... @doublefin/orca-ui` | Host runs an orca-ui older than `1.6.0` | Deploy the host with `@doublefin/orca-ui@^1.6.0` before the remotes |
 
 ## Current limits
 
-- This entry is Phase 1 of the federation plan: it establishes orca-ui as the authority. Host and remote migrations, CI drift gates, and retiring `orca-subapps/sync-versions.mjs` are separate work.
-- The host is on `@doublefin/orca-ui@0.5.0` until Phase 2. Do not point it at the factory before that upgrade.
-- `orca-subapps` still has its own `sync-versions.mjs` and root version manifest. Until Phase 3 removes it, two authorities exist; do not run both against the same app.
+- Host and remote migrations, CI drift gates, and retirement of `orca-subapps/sync-versions.mjs` are complete; `orca-ui/federation` is the only authority.
+- The host must run `@doublefin/orca-ui@^1.6.0`. The antd share needs the host on the release that contains it.
 - The CLI has no automated tests. It is verified manually with `sync`, `check`, and a real Vite build.
 - Version pins are code constants. A pin change requires releasing orca-ui, then syncing each app.

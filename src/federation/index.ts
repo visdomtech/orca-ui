@@ -19,6 +19,12 @@ export { ORCA_PLATFORM_VERSIONS, ORCA_BUILD_TOOL_VERSIONS };
 export const ORCA_UI_VERSION = pkg.version;
 export const ORCA_SHARE_STRATEGY = "loaded-first" as const;
 
+// Minimum host release that may serve remotes its orca-ui copy. A host on
+// 0.5.x or 1.4.x would otherwise hand remotes a component set compiled against
+// an older API. This is the one share that is strict: the skew fails at startup
+// instead of degrading to a warning.
+const ORCA_UI_REQUIRED_VERSION = "^1.6.0";
+
 function toCompatibleRange(exactVersion: string): string {
   const [major, minor] = exactVersion.split(".");
   return major === "0" ? `^0.${minor}` : `^${major}`;
@@ -54,10 +60,17 @@ export function getOrcaSharedDeps(
     "react-dom": singletonShare(reactDomRange),
     "react-dom/client": singletonShare(reactDomRange),
     "react-router": singletonShare(toCompatibleRange(ORCA_PLATFORM_VERSIONS["react-router"])),
+    // orca-ui renders antd components. Sharing antd puts them on the same
+    // instance as the app's <ConfigProvider>, so per-app themes reach them.
+    antd: singletonShare(toCompatibleRange(ORCA_PLATFORM_VERSIONS.antd)),
     "@tanstack/react-query": singletonShare(
       toCompatibleRange(ORCA_PLATFORM_VERSIONS["@tanstack/react-query"]),
     ),
-    "@doublefin/orca-ui": singletonShare(toCompatibleRange(pkg.version)),
+    "@doublefin/orca-ui": {
+      singleton: true,
+      strictVersion: true,
+      requiredVersion: ORCA_UI_REQUIRED_VERSION,
+    },
   };
 
   if (isPackageInstalled("@mui/material")) {
