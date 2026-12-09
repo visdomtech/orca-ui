@@ -16,6 +16,7 @@ type SharedItemConfig = {
 };
 
 export { ORCA_PLATFORM_VERSIONS, ORCA_BUILD_TOOL_VERSIONS };
+export const ORCA_UI_VERSION = pkg.version;
 export const ORCA_SHARE_STRATEGY = "loaded-first" as const;
 
 function toCompatibleRange(exactVersion: string): string {
