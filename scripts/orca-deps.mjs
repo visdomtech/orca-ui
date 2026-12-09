@@ -10,23 +10,22 @@ const pkgPath = path.resolve(process.cwd(), "package.json");
 const pkgJson = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
 const appRequire = createRequire(pathToFileURL(pkgPath).href);
 
+function declaredSection(pkg, name) {
+  if (pkg.dependencies?.[name]) return "dependencies";
+  if (pkg.devDependencies?.[name]) return "devDependencies";
+  return name === "react" || name === "react-dom" ? "dependencies" : null;
+}
+
 if (mode === "sync") {
   pkgJson.dependencies ??= {};
   pkgJson.devDependencies ??= {};
 
   for (const [name, exactVersion] of Object.entries(ORCA_PLATFORM_VERSIONS)) {
-    const section = pkgJson.dependencies[name]
-      ? "dependencies"
-      : pkgJson.devDependencies[name]
-        ? "devDependencies"
-        : name === "react" || name === "react-dom"
-          ? "dependencies"
-          : null;
+    const section = declaredSection(pkgJson, name);
     if (section) {
       pkgJson[section][name] = exactVersion;
     }
-  }
-  for (const [name, exactVersion] of Object.entries(ORCA_BUILD_TOOL_VERSIONS)) {
+  }  for (const [name, exactVersion] of Object.entries(ORCA_BUILD_TOOL_VERSIONS)) {
     if (pkgJson.devDependencies[name] || pkgJson.dependencies[name]) {
       const target = pkgJson.dependencies[name] ? "dependencies" : "devDependencies";
       pkgJson[target][name] = exactVersion;

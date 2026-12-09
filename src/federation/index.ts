@@ -23,6 +23,10 @@ function toCompatibleRange(exactVersion: string): string {
   return major === "0" ? `^0.${minor}` : `^${major}`;
 }
 
+function singletonShare(requiredVersion: string): SharedItemConfig {
+  return { singleton: true, strictVersion: false, requiredVersion };
+}
+
 // Optional shared packages are only safe to share when the consumer installs
 // them. MUI is used by some remotes but not all; sharing it unconditionally
 // makes Rollup fail to resolve "@mui/material" in MUI-free apps.
@@ -43,34 +47,22 @@ export function getOrcaSharedDeps(
   const reactDomRange = toCompatibleRange(ORCA_PLATFORM_VERSIONS["react-dom"]);
 
   const baseShared: Record<string, SharedItemConfig> = {
-    react: { singleton: true, strictVersion: false, requiredVersion: reactRange },
-    "react/jsx-runtime": { singleton: true, strictVersion: false, requiredVersion: reactRange },
-    "react/jsx-dev-runtime": { singleton: true, strictVersion: false, requiredVersion: reactRange },
-    "react-dom": { singleton: true, strictVersion: false, requiredVersion: reactDomRange },
-    "react-dom/client": { singleton: true, strictVersion: false, requiredVersion: reactDomRange },
-    "react-router": {
-      singleton: true,
-      strictVersion: false,
-      requiredVersion: toCompatibleRange(ORCA_PLATFORM_VERSIONS["react-router"]),
-    },
-    "@tanstack/react-query": {
-      singleton: true,
-      strictVersion: false,
-      requiredVersion: toCompatibleRange(ORCA_PLATFORM_VERSIONS["@tanstack/react-query"]),
-    },
-    "@doublefin/orca-ui": {
-      singleton: true,
-      strictVersion: false,
-      requiredVersion: toCompatibleRange(pkg.version),
-    },
+    react: singletonShare(reactRange),
+    "react/jsx-runtime": singletonShare(reactRange),
+    "react/jsx-dev-runtime": singletonShare(reactRange),
+    "react-dom": singletonShare(reactDomRange),
+    "react-dom/client": singletonShare(reactDomRange),
+    "react-router": singletonShare(toCompatibleRange(ORCA_PLATFORM_VERSIONS["react-router"])),
+    "@tanstack/react-query": singletonShare(
+      toCompatibleRange(ORCA_PLATFORM_VERSIONS["@tanstack/react-query"]),
+    ),
+    "@doublefin/orca-ui": singletonShare(toCompatibleRange(pkg.version)),
   };
 
   if (isPackageInstalled("@mui/material")) {
-    baseShared["@mui/material"] = {
-      singleton: true,
-      strictVersion: false,
-      requiredVersion: toCompatibleRange(ORCA_PLATFORM_VERSIONS["@mui/material"]),
-    };
+    baseShared["@mui/material"] = singletonShare(
+      toCompatibleRange(ORCA_PLATFORM_VERSIONS["@mui/material"]),
+    );
   }
 
   for (const [key, value] of Object.entries(overrides)) {
