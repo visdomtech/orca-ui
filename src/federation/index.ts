@@ -19,11 +19,17 @@ export { ORCA_PLATFORM_VERSIONS, ORCA_BUILD_TOOL_VERSIONS };
 export const ORCA_UI_VERSION = pkg.version;
 export const ORCA_SHARE_STRATEGY = "loaded-first" as const;
 
-// Minimum host release that may serve remotes its orca-ui copy. A host on
-// 0.5.x or 1.4.x would otherwise hand remotes a component set compiled against
-// an older API. This is the one share that is strict: the skew fails at startup
-// instead of degrading to a warning.
-const ORCA_UI_REQUIRED_VERSION = "^1.6.0";
+function toMinimumRange(exactVersion: string): string {
+  const [major, minor] = exactVersion.split(".");
+  return major === "0" ? `^0.${minor}.0` : `^${major}.${minor}.0`;
+}
+
+// Minimum host release that may serve remotes its orca-ui copy. The floor
+// follows the package's major/minor release line. A host below that line would
+// hand remotes a component set compiled against an older API. This is the one
+// share that is strict: the skew fails at startup instead of degrading to a
+// warning.
+const ORCA_UI_REQUIRED_VERSION = toMinimumRange(ORCA_UI_VERSION);
 
 function toCompatibleRange(exactVersion: string): string {
   const [major, minor] = exactVersion.split(".");
