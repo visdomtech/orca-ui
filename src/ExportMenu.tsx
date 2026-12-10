@@ -17,20 +17,22 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from "react";
 
-import { exportCsv, exportJson, exportPdf, resolveRows } from "./exportFormats";
+import {
+  exportCsv,
+  exportJson,
+  exportPdf,
+  resolveRows,
+  type ExportFormat,
+  type ExportPayload,
+  type ExportRows,
+} from "./exportFormats";
 
-export type ExportFormat = "csv" | "json" | "pdf" | "gsheet";
-
-export interface ExportPayload {
-  title: string;
-  headers: string[];
-  rows: string[][];
-}
+export type { ExportFormat, ExportPayload, ExportRows };
 
 export interface ExportMenuProps {
   title: string;
   headers: string[];
-  rows: string[][] | (() => string[][] | Promise<string[][]>);
+  rows: ExportRows;
   /** Which formats to show. Defaults to [csv, json, pdf, gsheet-if-wired]. */
   formats?: ExportFormat[];
   /** Server-side Google Sheets exporter. Omit to hide the Sheets option. */

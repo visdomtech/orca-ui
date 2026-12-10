@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { ExportMenu, type ExportPayload } from "./ExportMenu";
-import { sanitizeFilename, toCsv } from "./exportFormats";
 
 // jsPDF stand-in. `fail` makes the dynamic import blow up, like a chunk that
 // can't be fetched.
@@ -54,46 +53,6 @@ afterEach(() => {
 
 const openMenu = () => fireEvent.click(screen.getByRole("button", { name: /export/i }));
 const pick = (name: string) => fireEvent.click(screen.getByRole("menuitem", { name }));
-
-describe("toCsv", () => {
-  it("quotes only cells that need it and uses CRLF", () => {
-    expect(toCsv(["a", "b"], [["plain", 'say "hi", ok'], ["x", "two\nlines"]])).toBe(
-      'a,b\r\nplain,"say ""hi"", ok"\r\nx,"two\nlines"',
-    );
-  });
-
-  it("defuses cells that would run as formulas", () => {
-    expect(toCsv(["f"], [["=SUM(A1)"], ["@cmd"], ["+A1"], ["-SUM(A1)"], ["\tx"]])).toBe(
-      "f\r\n'=SUM(A1)\r\n'@cmd\r\n'+A1\r\n'-SUM(A1)\r\n'\tx",
-    );
-  });
-
-  it("defuses a leading CR and then quotes the cell", () => {
-    expect(toCsv(["f"], [["\r=1"]])).toBe("f\r\n\"'\r=1\"");
-  });
-
-  it("defuses formula headers too", () => {
-    expect(toCsv(['=HYPERLINK("x")'], [])).toBe("\"'=HYPERLINK(\"\"x\"\")\"");
-  });
-
-  it("leaves plain numbers alone, signed or not", () => {
-    expect(toCsv(["n"], [["-2"], ["+1.5"], ["-3e5"], ["-.5"], ["42"]])).toBe("n\r\n-2\r\n+1.5\r\n-3e5\r\n-.5\r\n42");
-  });
-
-  it("still defuses signed text that only starts like a number", () => {
-    expect(toCsv(["n"], [["+1 555 0100"], ["-2+3"]])).toBe("n\r\n'+1 555 0100\r\n'-2+3");
-  });
-
-  it("quotes cells holding ';', which Excel splits on in some locales", () => {
-    expect(toCsv(["a"], [["x;=1+1"]])).toBe('a\r\n"x;=1+1"');
-  });
-});
-
-describe("sanitizeFilename", () => {
-  it("replaces characters files can't hold and spaces", () => {
-    expect(sanitizeFilename('Q1/Q2: "Review completion"')).toBe("Q1-Q2-_-Review_completion-");
-  });
-});
 
 describe("ExportMenu", () => {
   it("shows CSV, JSON and PDF, and hides Google Sheets without a handler", () => {

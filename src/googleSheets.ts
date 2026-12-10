@@ -15,7 +15,7 @@
 //     window.open(res.spreadsheetUrl, "_blank", "noopener,noreferrer");
 //   }}
 
-import type { ExportPayload } from "./ExportMenu";
+import type { ExportPayload } from "./exportFormats";
 import type { HttpClient } from "./UsersAccess";
 
 export interface GoogleSheetsStatus {
