@@ -133,6 +133,14 @@ describe("connectGoogleSheets", () => {
     expect(popup.close).toHaveBeenCalled();
   });
 
+  it("doesn't blame a timeout on a poll error that has since recovered", async () => {
+    openPopup();
+    const http = fakeHttp([new Error("blip"), false]);
+    const err = await connectGoogleSheets(http, { pollMs: 1, timeoutMs: 20 }).catch((e: unknown) => e);
+    expect((err as Error).message).toBe("Google Sheets connection timed out.");
+    expect((err as Error).cause).toBeUndefined();
+  });
+
   it("gives up after the timeout and closes the popup", async () => {
     const { popup } = openPopup();
     await expect(connectGoogleSheets(fakeHttp([false]), { pollMs: 1, timeoutMs: 5 })).rejects.toThrow("timed out");

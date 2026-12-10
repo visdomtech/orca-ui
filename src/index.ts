@@ -92,7 +92,7 @@ export {
   exportToGoogleSheets,
   fetchGoogleSheetsStatus,
 } from "./googleSheets";
-export type { GoogleSheetsExportResult, GoogleSheetsStatus } from "./googleSheets";
+export type { ConnectGoogleSheetsOptions, GoogleSheetsExportResult, GoogleSheetsStatus } from "./googleSheets";
 
 // Bucket 2 — Layout shells
 export { TwoPane } from "./TwoPane";

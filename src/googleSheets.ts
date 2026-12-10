@@ -101,6 +101,7 @@ export async function connectGoogleSheets(
     try {
       const status = await fetchGoogleSheetsStatus(http);
       failures = 0;
+      lastError = undefined;
       if (status.connected) {
         popup.close();
         return;
