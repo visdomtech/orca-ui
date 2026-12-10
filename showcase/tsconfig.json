@@ -11,7 +11,8 @@
     "noEmit": true,
     "paths": {
       "@orca-ui": ["../src/index.ts"],
-      "@orca-ui/org-chart": ["../src/OrgChart.tsx"]
+      "@orca-ui/org-chart": ["../src/OrgChart.tsx"],
+      "@orca-ui/export-menu": ["../src/dataExport.ts"]
     }
   },
   "include": ["."]

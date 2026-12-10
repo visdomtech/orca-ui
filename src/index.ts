@@ -28,7 +28,8 @@ export type { TableSkeletonProps } from "./TableSkeleton";
 export { UserChip } from "./UserChip";
 export type { UserChipProps } from "./UserChip";
 export { UsersAccess } from "./UsersAccess";
-export type { UsersAccessProps, HttpClient } from "./UsersAccess";
+export type { UsersAccessProps } from "./UsersAccess";
+export type { HttpClient } from "./httpClient";
 
 // Palette — canonical Orca Chip Palette tokens shared by every component.
 export {
@@ -83,6 +84,8 @@ export { Tooltip } from "./Tooltip";
 export type { TooltipProps, TooltipPlacement } from "./Tooltip";
 export { Menu, MeatballMenu } from "./Menu";
 export type { MenuProps, MeatballMenuProps, MenuItem, MenuAction, MenuAlign } from "./Menu";
+// ExportMenu and the Google Sheets helpers live in "@doublefin/orca-ui/export-menu"
+// (src/dataExport.ts), so jsPDF stays an optional peer dependency.
 
 // Bucket 2 — Layout shells
 export { TwoPane } from "./TwoPane";

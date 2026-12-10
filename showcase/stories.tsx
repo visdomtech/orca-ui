@@ -91,6 +91,7 @@ import {
   type WizardStep,
   type WizardValidationState,
 } from "@orca-ui";
+import { ExportMenu } from "@orca-ui/export-menu";
 import { OrgChart, type OrgChartNodeInput } from "@orca-ui/org-chart";
 
 import { StoryPanel, Variant } from "./StoryPanel";
@@ -765,6 +766,47 @@ export function MenuStory() {
             </Button>
           )}
         />
+      </Variant>
+    </StoryPanel>
+  );
+}
+
+// ----------------------------- ExportMenu ---------------------------
+
+const EXPORT_HEADERS = ["Manager", "Participants", "Self submitted", "Manager submitted", "Released", "Acknowledged"];
+const EXPORT_ROWS = [
+  ["(no manager — HR)", "1", "1", "0", "0", "0"],
+  ["Arnold F", "2", "1", "1", "1", "1"],
+  ["Ophelia S", "3", "3", "2", "1", "0"],
+];
+
+export function ExportMenuStory() {
+  const [sheets, setSheets] = useState("—");
+  return (
+    <StoryPanel
+      title="ExportMenu"
+      description="Export ▾ dropdown from @doublefin/orca-ui/export-menu (install jspdf + jspdf-autotable). CSV, JSON and PDF are built in the browser; Google Sheets appears when onExportGoogleSheets is wired — wire it as (payload, context) => exportToGoogleSheets(http, payload, context)."
+    >
+      <Variant label="Default (CSV, JSON, PDF)">
+        <ExportMenu title="Review completion" headers={EXPORT_HEADERS} rows={EXPORT_ROWS} />
+      </Variant>
+      <Variant label="With a Google Sheets handler (simulated: opens a placeholder tab, then closes it)">
+        <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
+          <ExportMenu
+            title="Review completion"
+            headers={EXPORT_HEADERS}
+            rows={() => EXPORT_ROWS}
+            onExportGoogleSheets={async (p) => {
+              await new Promise((r) => setTimeout(r, 1200));
+              setSheets(`${p.rows.length} rows sent`);
+              return { shownInTab: false };
+            }}
+          />
+          <Typography variant="caption">Sheets: {sheets}</Typography>
+        </Stack>
+      </Variant>
+      <Variant label="Disabled">
+        <ExportMenu title="Review completion" headers={EXPORT_HEADERS} rows={EXPORT_ROWS} disabled />
       </Variant>
     </StoryPanel>
   );
@@ -2506,6 +2548,7 @@ export const STORIES: StoryEntry[] = [
   { id: "tabs", label: "Tabs", group: "Primitives", render: () => <TabsStory /> },
   { id: "tooltip", label: "Tooltip", group: "Primitives", render: () => <TooltipStory /> },
   { id: "menu", label: "Menu / MeatballMenu", group: "Primitives", render: () => <MenuStory /> },
+  { id: "export-menu", label: "ExportMenu", group: "Primitives", render: () => <ExportMenuStory /> },
   { id: "inputs", label: "Form inputs", group: "Forms", render: () => <InputsStory /> },
   { id: "modal", label: "Modal", group: "Overlays", render: () => <ModalStory /> },
   { id: "drawer", label: "Drawer", group: "Overlays", render: () => <DrawerStory /> },

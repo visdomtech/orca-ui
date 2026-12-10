@@ -1,6 +1,6 @@
 import { MoreOutlined } from "@ant-design/icons";
 import { Button, Dropdown, type MenuProps as AntMenuProps } from "antd";
-import { useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
+import { useRef, useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
 
 export interface MenuAction {
   id: string;
@@ -19,6 +19,8 @@ export interface MenuProps {
   items: MenuItem[];
   onSelect: (id: string) => void;
   align?: MenuAlign;
+  /** Keeps the menu shut; an open menu closes when this turns on. */
+  disabled?: boolean;
   trigger: (api: { open: boolean; toggle: (e: MouseEvent<HTMLElement>) => void }) => ReactElement;
 }
 
@@ -45,18 +47,41 @@ function toAntItems(items: MenuItem[], onSelect: (id: string) => void): AntMenuP
   });
 }
 
-export function Menu({ items, onSelect, align = "end", trigger }: MenuProps) {
+export function Menu({ items, onSelect, align = "end", disabled = false, trigger }: MenuProps) {
   const [open, setOpen] = useState(false);
-  const toggle = () => setOpen((v) => !v);
+  // Close when disabled turns on, so it doesn't pop back when it turns off.
+  const [wasDisabled, setWasDisabled] = useState(disabled);
+  if (disabled !== wasDisabled) {
+    setWasDisabled(disabled);
+    if (disabled) setOpen(false);
+  }
+  const shown = open && !disabled;
+  // Menu-button pattern: focus moves into the menu when it opens (autoFocus
+  // below) and goes back to whatever had it — the trigger — when it closes.
+  const returnFocusTo = useRef<HTMLElement | null>(null);
+  const change = (next: boolean) => {
+    const value = next && !disabled;
+    const active = document.activeElement;
+    if (value) {
+      returnFocusTo.current = active instanceof HTMLElement ? active : null;
+    } else if (active?.closest('[role="menu"]')) {
+      returnFocusTo.current?.focus({ preventScroll: true });
+    }
+    setOpen(value);
+  };
+  const toggle = () => setOpen((v) => !v && !disabled);
   return (
     <Dropdown
-      open={open}
-      onOpenChange={setOpen}
+      open={shown}
+      // Gated here rather than with Dropdown's `disabled`: toggling that off
+      // again leaves the trigger unresponsive to clicks.
+      onOpenChange={change}
+      autoFocus
       trigger={["click"]}
       placement={align === "end" ? "bottomRight" : "bottomLeft"}
       menu={{ items: toAntItems(items, onSelect) }}
     >
-      {trigger({ open, toggle })}
+      {trigger({ open: shown, toggle })}
     </Dropdown>
   );
 }
@@ -65,16 +90,18 @@ export interface MeatballMenuProps extends Omit<MenuProps, "trigger"> {
   "aria-label"?: string;
 }
 
-export function MeatballMenu({ items, onSelect, align, ...aria }: MeatballMenuProps) {
+export function MeatballMenu({ items, onSelect, align, disabled, ...aria }: MeatballMenuProps) {
   return (
     <Menu
       items={items}
       onSelect={onSelect}
       align={align}
+      disabled={disabled}
       trigger={() => (
         <Button
           type="text"
           size="small"
+          disabled={disabled}
           icon={<MoreOutlined />}
           aria-label={aria["aria-label"] ?? "More actions"}
         />

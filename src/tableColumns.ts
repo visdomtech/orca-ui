@@ -2,7 +2,7 @@
 // order, and where that choice is kept. Pure helpers plus small store adapters;
 // no React here so the rules are unit-testable on their own.
 
-import type { HttpClient } from "./UsersAccess";
+import type { HttpClient } from "./httpClient";
 
 /** The parts of a column the column rules look at. DataTableColumn fits it. */
 export interface ColumnDescriptor {
