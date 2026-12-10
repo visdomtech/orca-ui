@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.0](https://github.com/visdomtech/orca-ui/compare/v1.7.0...v1.8.0) (2026-12-10)
+
+
+### Features
+
+* **export-menu:** add ExportMenu and Google Sheets export helpers ([#43](https://github.com/visdomtech/orca-ui/issues/43)) ([3be5793](https://github.com/visdomtech/orca-ui/commit/3be579387f3abee7f3920afe31d3bdd14ac39287))
+
 ## [1.7.0](https://github.com/visdomtech/orca-ui/compare/v1.6.0...v1.7.0) (2026-12-09)
 
 
