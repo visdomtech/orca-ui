@@ -1,16 +1,24 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   connectGoogleSheets,
   disconnectGoogleSheets,
   exportToGoogleSheets,
   GOOGLE_SHEETS_LIMITS,
-  openGoogleSheetsWindow,
+  isGoogleSheetsTabInUse,
+  openGoogleSheetsTab,
 } from "./googleSheets";
 import type { HttpClient } from "./httpClient";
 
-afterEach(() => vi.restoreAllMocks());
+let warn: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const PAYLOAD = { title: "T", headers: ["a"], rows: [["1"]] };
 const SHEET = { spreadsheetId: "s1", spreadsheetUrl: "https://docs.google.com/spreadsheets/d/s1" };
@@ -48,7 +56,10 @@ function fakeTab() {
   const tab = {
     closed: false,
     opener: {} as unknown,
-    location: { href: "about:blank" },
+    location: {
+      href: "about:blank",
+      replace: vi.fn((url: string) => void (tab.location.href = url)),
+    },
     close: vi.fn(() => void (tab.closed = true)),
   };
   return tab;
@@ -62,34 +73,35 @@ function openTab() {
 }
 
 const asWindow = (tab: ReturnType<typeof fakeTab>) => tab as unknown as Window;
+const never = <T,>() => new Promise<T>(() => undefined);
 
-describe("openGoogleSheetsWindow", () => {
+describe("openGoogleSheetsTab", () => {
   it("opens a blank tab that can't reach back into the page", () => {
     const { tab, open } = openTab();
-    expect(openGoogleSheetsWindow()).toBe(tab);
+    expect(openGoogleSheetsTab()).toBe(tab);
     expect(open).toHaveBeenCalledWith("about:blank", "_blank");
     expect(tab.opener).toBeNull();
   });
 
   it("returns null when the browser blocks it", () => {
     vi.spyOn(window, "open").mockReturnValue(null);
-    expect(openGoogleSheetsWindow()).toBeNull();
+    expect(openGoogleSheetsTab()).toBeNull();
   });
 });
 
 describe("exportToGoogleSheets", () => {
-  it("creates the sheet straight away when already connected, and shows it in the target tab", async () => {
+  it("creates the sheet straight away when already connected, and shows it in the given tab", async () => {
     const http = fakeHttp([true]);
     const open = vi.spyOn(window, "open");
     const tab = fakeTab();
-    await expect(exportToGoogleSheets(http, PAYLOAD, { target: asWindow(tab) })).resolves.toEqual(SHEET);
+    await expect(exportToGoogleSheets(http, PAYLOAD, { tab: asWindow(tab) })).resolves.toEqual(SHEET);
     expect(open).not.toHaveBeenCalled();
     expect(http.post).toHaveBeenCalledWith("/orcaagents/googlesheets/export", PAYLOAD);
     expect(tab.location.href).toBe(SHEET.spreadsheetUrl);
     expect(tab.close).not.toHaveBeenCalled();
   });
 
-  it("runs Google's consent in the target tab, then shows the sheet there", async () => {
+  it("runs Google's consent in the given tab, then shows the sheet there", async () => {
     const open = vi.spyOn(window, "open");
     const tab = fakeTab();
     const http = fakeHttp([false, false, false, true], {
@@ -97,10 +109,38 @@ describe("exportToGoogleSheets", () => {
         if (call === 1) expect(tab.location.href).toBe(AUTH_URL);
       },
     });
-    await expect(exportToGoogleSheets(http, PAYLOAD, { target: asWindow(tab), pollMs: 1 })).resolves.toEqual(SHEET);
+    await expect(exportToGoogleSheets(http, PAYLOAD, { tab: asWindow(tab), pollMs: 1 })).resolves.toEqual(SHEET);
     expect(open).not.toHaveBeenCalled();
     expect(tab.location.href).toBe(SHEET.spreadsheetUrl);
     expect(tab.close).not.toHaveBeenCalled();
+  });
+
+  it("marks the tab as in use once it shows the sheet", async () => {
+    const tab = fakeTab();
+    expect(isGoogleSheetsTabInUse(asWindow(tab))).toBe(false);
+    await exportToGoogleSheets(fakeHttp([true]), PAYLOAD, { tab: asWindow(tab) });
+    expect(isGoogleSheetsTabInUse(asWindow(tab))).toBe(true);
+  });
+
+  it("returns the link without opening anything when the tab is gone", async () => {
+    const open = vi.spyOn(window, "open");
+    const tab = fakeTab();
+    tab.closed = true;
+    await expect(exportToGoogleSheets(fakeHttp([true]), PAYLOAD, { tab: asWindow(tab) })).resolves.toEqual(SHEET);
+    expect(open).not.toHaveBeenCalled();
+    expect(isGoogleSheetsTabInUse(asWindow(tab))).toBe(false);
+  });
+
+  it("moves the tab off the self-closing \"connected\" page before the sheet is ready", async () => {
+    const tab = fakeTab();
+    const http = fakeHttp([false, true]);
+    http.post.mockImplementationOnce(async () => {
+      expect(tab.location.replace).toHaveBeenCalledWith("about:blank");
+      expect(tab.location.href).toBe("about:blank");
+      return SHEET;
+    });
+    await exportToGoogleSheets(http, PAYLOAD, { tab: asWindow(tab), pollMs: 1 });
+    expect(tab.location.href).toBe(SHEET.spreadsheetUrl);
   });
 
   it("opens its own tab for consent when none is given, and closes it once connected", async () => {
@@ -117,21 +157,21 @@ describe("exportToGoogleSheets", () => {
     expect(http.post.mock.calls[0][1]).toEqual(PAYLOAD);
   });
 
-  it("fails without opening a tab when the first status check fails, and closes the target", async () => {
+  it("fails without opening a tab when the first status check fails, and closes the given tab", async () => {
     const open = vi.spyOn(window, "open");
     const tab = fakeTab();
     const http = fakeHttp([new Error("HTTP 401")]);
-    await expect(exportToGoogleSheets(http, PAYLOAD, { target: asWindow(tab) })).rejects.toThrow("HTTP 401");
+    await expect(exportToGoogleSheets(http, PAYLOAD, { tab: asWindow(tab) })).rejects.toThrow("HTTP 401");
     expect(open).not.toHaveBeenCalled();
     expect(http.post).not.toHaveBeenCalled();
     expect(tab.close).toHaveBeenCalled();
   });
 
-  it("passes on a failed export request and closes the target", async () => {
+  it("passes on a failed export request and closes the given tab", async () => {
     const http = fakeHttp([true]);
     http.post.mockRejectedValueOnce(new Error("HTTP 502"));
     const tab = fakeTab();
-    await expect(exportToGoogleSheets(http, PAYLOAD, { target: asWindow(tab) })).rejects.toThrow("HTTP 502");
+    await expect(exportToGoogleSheets(http, PAYLOAD, { tab: asWindow(tab) })).rejects.toThrow("HTTP 502");
     expect(tab.close).toHaveBeenCalled();
   });
 
@@ -139,11 +179,67 @@ describe("exportToGoogleSheets", () => {
     const http = fakeHttp([true]);
     http.post.mockResolvedValueOnce({ spreadsheetId: "s", spreadsheetUrl: "javascript:alert(1)" });
     const tab = fakeTab();
-    await expect(exportToGoogleSheets(http, PAYLOAD, { target: asWindow(tab) })).rejects.toThrow(
+    await expect(exportToGoogleSheets(http, PAYLOAD, { tab: asWindow(tab) })).rejects.toThrow(
       "unexpected spreadsheet address",
     );
     expect(tab.location.href).toBe("about:blank");
     expect(tab.close).toHaveBeenCalled();
+  });
+
+  it("stops and closes the tab when aborted during the status check", async () => {
+    const tab = fakeTab();
+    const controller = new AbortController();
+    const pending = exportToGoogleSheets(fakeHttp(["hang"]), PAYLOAD, { tab: asWindow(tab), signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(tab.close).toHaveBeenCalled();
+  });
+
+  it("stops and closes the tab when aborted while the sheet is being created", async () => {
+    const tab = fakeTab();
+    const http = fakeHttp([true]);
+    http.post.mockImplementationOnce(never);
+    const controller = new AbortController();
+    const pending = exportToGoogleSheets(http, PAYLOAD, { tab: asWindow(tab), signal: controller.signal });
+    await vi.waitFor(() => expect(http.post).toHaveBeenCalled());
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(tab.close).toHaveBeenCalled();
+  });
+
+  it("gives up on a sheet request that never answers", async () => {
+    const tab = fakeTab();
+    const http = fakeHttp([true]);
+    http.post.mockImplementationOnce(never);
+    await expect(
+      exportToGoogleSheets(http, PAYLOAD, { tab: asWindow(tab), requestTimeoutMs: 10 }),
+    ).rejects.toThrow("Google Sheets didn't respond in time");
+    expect(tab.close).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an untitled export", { title: "  ", headers: ["a"], rows: [["1"]] }, "needs a title"],
+    ["an empty export", { title: "T", headers: [], rows: [] }, "There's nothing to export."],
+    [
+      "a row wider than the limit",
+      { title: "T", headers: ["a"], rows: [Array.from({ length: GOOGLE_SHEETS_LIMITS.maxColumns + 1 }, () => "x")] },
+      "Too many columns",
+    ],
+    [
+      "a cell over the limit in UTF-8 bytes",
+      { title: "T", headers: ["a"], rows: [["é".repeat(20_000)]] },
+      "A cell is too long",
+    ],
+  ])("refuses %s before uploading", async (_what, payload, message) => {
+    const http = fakeHttp([true]);
+    await expect(exportToGoogleSheets(http, payload)).rejects.toThrow(message);
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it("accepts a cell right at the byte limit", async () => {
+    const http = fakeHttp([true]);
+    const cell = "x".repeat(GOOGLE_SHEETS_LIMITS.maxCellLength);
+    await expect(exportToGoogleSheets(http, { title: "T", headers: ["a"], rows: [[cell]] })).resolves.toEqual(SHEET);
   });
 
   describe("size limits", () => {
@@ -182,7 +278,7 @@ describe("connectGoogleSheets", () => {
         if (call === 0) tab.closed = true;
       },
     });
-    await expect(connectGoogleSheets(http, { target: asWindow(tab), pollMs: 1 })).resolves.toBeUndefined();
+    await expect(connectGoogleSheets(http, { tab: asWindow(tab), pollMs: 1 })).resolves.toBeUndefined();
   });
 
   it("keeps polling for the grace period after the tab closes", async () => {
@@ -193,15 +289,15 @@ describe("connectGoogleSheets", () => {
       },
     });
     await expect(
-      connectGoogleSheets(http, { target: asWindow(tab), pollMs: 1, closedGraceMs: 1000 }),
+      connectGoogleSheets(http, { tab: asWindow(tab), pollMs: 1, closedGraceMs: 1000 }),
     ).resolves.toBeUndefined();
     expect(http.get).toHaveBeenCalledTimes(6); // authorize + 5 status polls
   });
 
-  it("counts a target tab closed before consent starts as cancelled", async () => {
+  it("counts a given tab closed before consent starts as cancelled", async () => {
     const tab = fakeTab();
     tab.closed = true;
-    await expect(connectGoogleSheets(fakeHttp([false]), { target: asWindow(tab) })).rejects.toThrow("cancelled");
+    await expect(connectGoogleSheets(fakeHttp([false]), { tab: asWindow(tab) })).rejects.toThrow("cancelled");
   });
 
   it("explains a blocked tab", async () => {
@@ -220,17 +316,46 @@ describe("connectGoogleSheets", () => {
   it("refuses a sign-in address that isn't Google's, without opening it", async () => {
     const tab = fakeTab();
     const http = fakeHttp([false], { authUrl: "javascript:alert(1)" });
-    await expect(connectGoogleSheets(http, { target: asWindow(tab) })).rejects.toThrow("unexpected sign-in address");
+    await expect(connectGoogleSheets(http, { tab: asWindow(tab) })).rejects.toThrow("unexpected sign-in address");
     expect(tab.location.href).toBe("about:blank");
     const lookAlike = fakeHttp([false], { authUrl: "https://accounts.google.com.evil.example/x" });
-    await expect(connectGoogleSheets(lookAlike, { target: asWindow(tab) })).rejects.toThrow("unexpected sign-in address");
+    await expect(connectGoogleSheets(lookAlike, { tab: asWindow(tab) })).rejects.toThrow("unexpected sign-in address");
   });
 
-  it("rides out a transient status error", async () => {
+  it.each([
+    ["isn't a URL", "not a url", "invalid sign-in address"],
+    ["isn't https", "http://accounts.google.com/o/oauth2/auth", "unexpected sign-in address"],
+    ["has a port", "https://accounts.google.com:8443/o/oauth2/auth", "unexpected sign-in address"],
+    ["has a user name", "https://user:pw@accounts.google.com/o/oauth2/auth", "unexpected sign-in address"],
+  ])("refuses a sign-in address that %s", async (_what, authUrl, message) => {
+    const tab = fakeTab();
+    await expect(connectGoogleSheets(fakeHttp([false], { authUrl }), { tab: asWindow(tab) })).rejects.toThrow(message);
+    expect(tab.location.href).toBe("about:blank");
+  });
+
+  it("gives up on a sign-in request that never answers", async () => {
+    const open = vi.spyOn(window, "open");
+    const http = fakeHttp([false]);
+    http.get.mockImplementationOnce(never);
+    await expect(connectGoogleSheets(http, { requestTimeoutMs: 10 })).rejects.toThrow(
+      "Google Sheets didn't respond in time",
+    );
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("rides out a transient status error, and logs it", async () => {
     const { tab } = openTab();
-    const http = fakeHttp([new Error("network"), true]);
+    const blip = new Error("network");
+    const http = fakeHttp([blip, true]);
     await expect(connectGoogleSheets(http, { pollMs: 1 })).resolves.toBeUndefined();
     expect(tab.close).toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith("Google Sheets status check failed", { attempt: 1, error: blip });
+  });
+
+  it("counts an AbortError it didn't cause (e.g. the host's own timeout) as a failed check", async () => {
+    openTab();
+    const http = fakeHttp([new DOMException("timed out", "AbortError"), true]);
+    await expect(connectGoogleSheets(http, { pollMs: 1 })).resolves.toBeUndefined();
   });
 
   it("gives up after repeated status errors, keeping the last one as the cause", async () => {
@@ -244,11 +369,15 @@ describe("connectGoogleSheets", () => {
   });
 
   it("doesn't blame a timeout on a poll error that has since recovered", async () => {
+    vi.useFakeTimers();
     openTab();
     const http = fakeHttp([new Error("blip"), false]);
-    const err = await connectGoogleSheets(http, { pollMs: 1, timeoutMs: 20 }).catch((e: unknown) => e);
-    expect((err as Error).message).toBe("Google Sheets connection timed out.");
-    expect((err as Error).cause).toBeUndefined();
+    const pending = connectGoogleSheets(http, { pollMs: 10, timeoutMs: 100 }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(200);
+    const err = (await pending) as Error;
+    expect(err.message).toBe("Google Sheets connection timed out.");
+    expect(err.cause).toBeUndefined();
+    expect(http.get.mock.calls.filter(([p]) => p.endsWith("/status")).length).toBeGreaterThan(2);
   });
 
   it("gives up after the timeout and closes the tab", async () => {
@@ -281,6 +410,28 @@ describe("connectGoogleSheets", () => {
     ).resolves.toEqual([undefined, undefined]);
     expect(open).toHaveBeenCalledTimes(1);
     expect(http.get.mock.calls.filter(([p]) => p.endsWith("/authorize"))).toHaveLength(1);
+  });
+
+  it("lets a joining call give up on its own abort while the first carries on", async () => {
+    openTab();
+    const http = fakeHttp([false, false, true]);
+    const second = new AbortController();
+    const a = connectGoogleSheets(http, { pollMs: 1 });
+    const b = connectGoogleSheets(http, { pollMs: 1, signal: second.signal });
+    second.abort();
+    await expect(b).rejects.toMatchObject({ name: "AbortError" });
+    await expect(a).resolves.toBeUndefined();
+  });
+
+  it("rejects a call made with an already-aborted signal while another flow runs", async () => {
+    openTab();
+    const first = new AbortController();
+    const a = connectGoogleSheets(fakeHttp([false]), { pollMs: 1, signal: first.signal });
+    const b = connectGoogleSheets(fakeHttp([false]), { signal: AbortSignal.abort() });
+    await expect(b).rejects.toMatchObject({ name: "AbortError" });
+    // The flow it skipped then fails; its rejection must not go unhandled.
+    first.abort();
+    await expect(a).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("runs its own flow when the one it joined was aborted by its caller", async () => {

@@ -65,7 +65,7 @@ export function Menu({ items, onSelect, align = "end", disabled = false, trigger
     if (value) {
       returnFocusTo.current = active instanceof HTMLElement ? active : null;
     } else if (active?.closest('[role="menu"]')) {
-      returnFocusTo.current?.focus();
+      returnFocusTo.current?.focus({ preventScroll: true });
     }
     setOpen(value);
   };
@@ -90,16 +90,18 @@ export interface MeatballMenuProps extends Omit<MenuProps, "trigger"> {
   "aria-label"?: string;
 }
 
-export function MeatballMenu({ items, onSelect, align, ...aria }: MeatballMenuProps) {
+export function MeatballMenu({ items, onSelect, align, disabled, ...aria }: MeatballMenuProps) {
   return (
     <Menu
       items={items}
       onSelect={onSelect}
       align={align}
+      disabled={disabled}
       trigger={() => (
         <Button
           type="text"
           size="small"
+          disabled={disabled}
           icon={<MoreOutlined />}
           aria-label={aria["aria-label"] ?? "More actions"}
         />

@@ -1,32 +1,27 @@
-import type { ExportFormat } from "./exportFormats";
-import { isAbortError } from "./googleSheets";
-
-const FORMAT_NAMES: Record<ExportFormat, string> = {
-  csv: "CSV",
-  json: "JSON",
-  pdf: "PDF",
-  gsheet: "Google Sheets",
-};
+import { EXPORT_FORMAT_LABELS, type ExportFormat } from "./exportFormats";
 
 // Messages that say nothing a user can act on: bare status lines, network
-// failures, and a lazy chunk (e.g. jsPDF) that couldn't be fetched.
+// failures, aborts, and a lazy chunk (e.g. jsPDF) that couldn't be fetched.
 const UNHELPFUL =
-  /^HTTP \d+|failed to fetch|networkerror|network request failed|load failed|dynamically imported module|chunk/i;
+  /^HTTP \d+|failed to fetch|networkerror|network request failed|load failed|dynamically imported module|loading (css )?chunk \S+ failed|aborted/i;
 
 /**
- * Why an export failed, in words a user can act on — or null when there is
- * nothing to show (the export was cancelled). Clear messages pass through;
- * hosts' HTTP clients carry the server's reason as `response`/`body`/`data`
- * (Huma puts it in `detail`), which is preferred over the error's message.
+ * Why an export failed, in words a user can act on. Clear messages pass
+ * through; hosts' HTTP clients carry the server's reason as
+ * `response`/`body`/`data` (Huma puts it in `detail`), which is preferred
+ * over the error's own message. Anything else gets a generic retry line.
  */
-export function exportErrorMessage(err: unknown, format: ExportFormat): string | null {
-  if (isAbortError(err)) return null;
+export function exportErrorMessage(err: unknown, format: ExportFormat): string {
   const e = (err ?? {}) as Record<string, unknown>;
   const bodies = [e.response, e.body, e.data].filter(
     (b): b is Record<string, unknown> => !!b && typeof b === "object",
   );
   const detail =
-    bodies.map((b) => b.detail ?? b.error ?? b.message).find((v): v is string => typeof v === "string" && !!v.trim()) ??
+    bodies
+      .map((b) => b.detail ?? b.error ?? b.message)
+      .find((v): v is string => typeof v === "string" && !!v.trim()) ??
     (err instanceof Error ? err.message.trim() : "");
-  return detail && !UNHELPFUL.test(detail) ? detail : `Couldn't export to ${FORMAT_NAMES[format]} — please try again.`;
+  return detail && !UNHELPFUL.test(detail)
+    ? detail
+    : `Couldn't export to ${EXPORT_FORMAT_LABELS[format]} — please try again.`;
 }

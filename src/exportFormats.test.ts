@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { exportPdf, PDF_MAX_ROWS, sanitizeFilename, toCsv, toJson } from "./exportFormats";
+
+// Records whether anything loaded jsPDF.
+const jspdf = vi.hoisted(() => ({ loaded: false }));
+vi.mock("jspdf", () => {
+  jspdf.loaded = true;
+  return { jsPDF: class {} };
+});
 
 describe("toCsv", () => {
   it("quotes only cells that need it and uses CRLF", () => {
@@ -101,16 +108,11 @@ describe("sanitizeFilename", () => {
 });
 
 describe("exportPdf", () => {
-  beforeEach(() => {
-    URL.createObjectURL = vi.fn(() => "blob:x");
-    URL.revokeObjectURL = vi.fn();
-  });
-  afterEach(() => vi.restoreAllMocks());
-
   it("refuses more rows than a PDF can take, before loading jsPDF", async () => {
     const rows = Array.from({ length: PDF_MAX_ROWS + 1 }, () => ["x"]);
     await expect(exportPdf({ title: "T", headers: ["a"], rows })).rejects.toThrow(
       "Too many rows for a PDF (5,001, max 5,000). Export as CSV instead.",
     );
+    expect(jspdf.loaded).toBe(false);
   });
 });

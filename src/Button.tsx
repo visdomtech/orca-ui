@@ -42,9 +42,9 @@ const VARIANT_TO_ANT: Record<ButtonVariant, AntButtonConfig> = {
   link: { type: "link" },
 };
 
-// Forwards its ref to the <button>, so wrappers such as antd's Dropdown can
+// Forwards its ref to the <button> (or <a> when given an href), so wrappers such as antd's Dropdown can
 // move focus back to it (e.g. when a menu closes on Escape).
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+export const Button = forwardRef<HTMLButtonElement | HTMLAnchorElement, ButtonProps>(function Button(
   { variant = "primary", size = "md", leading, trailing, loading = false, children, ...rest },
   ref,
 ) {

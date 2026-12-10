@@ -5,8 +5,9 @@
 // spreadsheet and opens it in that same tab.
 //
 // Browsers only allow a new tab straight after a click, so open it before
-// any `await` with openGoogleSheetsWindow() and pass it as `target`.
-// <ExportMenu> does that for you and hands the tab to its handler:
+// any `await` with openGoogleSheetsTab() and pass it as `tab`. <ExportMenu>
+// does that for you and hands the tab (and an abort signal) to its handler,
+// in the shape these options take:
 //
 //   // Any HttpClient — an object with get/post/put/delete that rejects on
 //   // non-2xx — e.g. one built from the app's orcaFetch helpers:
@@ -14,8 +15,7 @@
 //
 //   <ExportMenu
 //     …
-//     onExportGoogleSheets={(payload, { window, signal }) =>
-//       exportToGoogleSheets(http, payload, { target: window, signal })}
+//     onExportGoogleSheets={(payload, context) => exportToGoogleSheets(http, payload, context)}
 //   />
 
 import type { ExportPayload } from "./exportFormats";
@@ -34,23 +34,27 @@ export interface GoogleSheetsExportResult {
 export interface ConnectGoogleSheetsOptions {
   /**
    * The tab to run Google's consent screen in (and, for exportToGoogleSheets,
-   * to show the new spreadsheet in). Open it with openGoogleSheetsWindow() in
-   * the click handler, before any `await`. Without it a new tab is opened
-   * here, which the browser blocks if the click was too long ago.
+   * to show the new spreadsheet in). Open it with openGoogleSheetsTab() in the
+   * click handler, before any `await`. Without it a new tab is opened here,
+   * which the browser blocks if the click was too long ago.
    */
-  target?: Window | null;
+  tab?: Window | null;
   /** Aborting closes the tab and rejects with an AbortError. */
   signal?: AbortSignal;
+  /** How long to wait for the user to finish Google's consent screen. */
   timeoutMs?: number;
   pollMs?: number;
   /** How long a closed tab may still deliver the grant before it counts as cancelled. */
   closedGraceMs?: number;
+  /** How long any single request may take. */
+  requestTimeoutMs?: number;
 }
 
 /** What the orcaagents export endpoint accepts; checked before uploading. */
 export const GOOGLE_SHEETS_LIMITS = {
   maxRows: 50_000,
   maxColumns: 200,
+  /** In UTF-8 bytes, as the endpoint counts them. */
   maxCellLength: 32_768,
   maxBodyBytes: 10 * 1024 * 1024,
 } as const;
@@ -71,6 +75,9 @@ const CLOSED_GRACE_MS = 5000;
 // Status-check failures in a row before giving up: one is a network blip,
 // several mean something is really wrong (e.g. the session expired).
 const MAX_POLL_FAILURES = 3;
+// Creating and filling a large sheet takes a while; a request that hasn't
+// answered in a minute isn't going to.
+const REQUEST_TIMEOUT_MS = 60_000;
 
 const AUTH_HOST = "accounts.google.com";
 const SHEETS_HOST = "docs.google.com";
@@ -88,7 +95,7 @@ export function disconnectGoogleSheets(http: HttpClient): Promise<void> {
  * click handler — browsers block tabs opened later. Returns null if the
  * browser blocked it anyway. The tab can't reach back into this page.
  */
-export function openGoogleSheetsWindow(): Window | null {
+export function openGoogleSheetsTab(): Window | null {
   const tab = window.open("about:blank", "_blank");
   if (!tab) return null;
   tab.opener = null;
@@ -101,6 +108,20 @@ export function openGoogleSheetsWindow(): Window | null {
   return tab;
 }
 
+// Tabs these helpers have sent somewhere. A navigation takes effect later, so
+// a tab's own URL can't tell whether it's about to show something.
+const usedTabs = new WeakSet<Window>();
+
+function navigate(tab: Window, url: string) {
+  usedTabs.add(tab);
+  tab.location.href = url;
+}
+
+/** Whether the helpers have used `tab` (for Google's consent screen or the new sheet). */
+export function isGoogleSheetsTabInUse(tab: Window): boolean {
+  return usedTabs.has(tab);
+}
+
 // The server is trusted, but a misconfigured one must not get a javascript:
 // URL or a look-alike page opened in a tab the user trusts.
 function checkUrl(raw: string, host: string, what: string): string {
@@ -110,15 +131,19 @@ function checkUrl(raw: string, host: string, what: string): string {
   } catch {
     throw new Error(`The server sent an invalid ${what}.`);
   }
-  if (url.protocol !== "https:" || url.hostname !== host) {
-    throw new Error(`The server sent an unexpected ${what} (${url.protocol}//${url.hostname}).`);
+  if (url.protocol !== "https:" || url.hostname !== host || url.port || url.username || url.password) {
+    throw new Error(`The server sent an unexpected ${what} (${url.protocol}//${url.host}).`);
   }
-  return raw;
+  return url.href;
 }
+
+const utf8 = new TextEncoder();
 
 function checkPayload({ title, headers, rows }: ExportPayload): ExportPayload {
   const L = GOOGLE_SHEETS_LIMITS;
   const n = (v: number) => v.toLocaleString("en-US");
+  if (!title.trim()) throw new Error("A Google Sheets export needs a title.");
+  if (headers.length === 0 && rows.length === 0) throw new Error("There's nothing to export.");
   if (rows.length > L.maxRows) {
     throw new Error(`Too many rows for Google Sheets (${n(rows.length)}, max ${n(L.maxRows)}). Export as CSV instead.`);
   }
@@ -126,17 +151,28 @@ function checkPayload({ title, headers, rows }: ExportPayload): ExportPayload {
   if (columns > L.maxColumns) {
     throw new Error(`Too many columns for Google Sheets (${n(columns)}, max ${n(L.maxColumns)}).`);
   }
-  const tooLong = (cells: string[]) => cells.some((c) => c.length > L.maxCellLength);
+  // A UTF-8 character is at most 3 bytes per UTF-16 unit, so only long cells
+  // need encoding; meanwhile sum an upper bound for the body size.
+  let bound = title.length * 3;
+  const tooLong = (cells: string[]) =>
+    cells.some((c) => {
+      bound += c.length * 3 + 8;
+      return c.length * 3 > L.maxCellLength && utf8.encode(c).length > L.maxCellLength;
+    });
   if (tooLong(headers) || rows.some(tooLong)) {
-    throw new Error(`A cell is too long for Google Sheets (max ${n(L.maxCellLength)} characters).`);
+    throw new Error(`A cell is too long for Google Sheets (max ${n(L.maxCellLength)} bytes).`);
   }
   // Built explicitly so fields added to ExportPayload later don't change the
   // request the endpoint receives.
   const body = { title, headers, rows };
-  const bytes = new TextEncoder().encode(JSON.stringify(body)).length;
-  if (bytes > L.maxBodyBytes) {
-    const mb = (b: number) => (b / (1024 * 1024)).toFixed(1);
-    throw new Error(`Too much data for Google Sheets (${mb(bytes)} MB, max ${mb(L.maxBodyBytes)} MB). Export as CSV instead.`);
+  if (bound > L.maxBodyBytes) {
+    const bytes = utf8.encode(JSON.stringify(body)).length;
+    if (bytes > L.maxBodyBytes) {
+      const mb = (b: number) => (b / (1024 * 1024)).toFixed(1);
+      throw new Error(
+        `Too much data for Google Sheets (${mb(bytes)} MB, max ${mb(L.maxBodyBytes)} MB). Export as CSV instead.`,
+      );
+    }
   }
   return body;
 }
@@ -154,7 +190,10 @@ class DeadlineError extends Error {}
 /** Settles with `p`, unless the signal aborts or the deadline (epoch ms) passes first. */
 function race<T>(p: Promise<T>, signal?: AbortSignal, deadline?: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    if (signal?.aborted) return reject(abortError());
+    if (signal?.aborted) {
+      p.catch(() => undefined); // abandoned: don't let its rejection go unhandled
+      return reject(abortError());
+    }
     const timer =
       deadline === undefined
         ? undefined
@@ -173,6 +212,16 @@ function race<T>(p: Promise<T>, signal?: AbortSignal, deadline?: number): Promis
   });
 }
 
+/** A request that gives up after `ms` (and on abort). */
+async function request<T>(p: Promise<T>, signal: AbortSignal | undefined, ms: number): Promise<T> {
+  try {
+    return await race(p, signal, Date.now() + ms);
+  } catch (e) {
+    if (e instanceof DeadlineError) throw new Error("Google Sheets didn't respond in time — please try again.");
+    throw e;
+  }
+}
+
 const sleep = (ms: number, signal?: AbortSignal) =>
   race(new Promise<void>((r) => setTimeout(r, ms)), signal);
 
@@ -185,15 +234,19 @@ let inflight: Promise<void> | null = null;
  * Runs Google's consent screen in a tab and resolves once the credential
  * appears in the vault. Rejects if the tab closes and no credential arrives
  * within the grace period, if the status check keeps failing, on timeout, or
- * on abort. A tab passed as `target` is left open on success (exportToGoogleSheets
+ * on abort. A `tab` passed in is left open on success (exportToGoogleSheets
  * shows the sheet in it); a tab opened here is closed.
+ *
+ * A call made while another is still connecting waits for that one instead:
+ * its own `tab` stays as it is meanwhile, and its timing options don't apply.
  */
 export async function connectGoogleSheets(http: HttpClient, options: ConnectGoogleSheetsOptions = {}): Promise<void> {
-  if (inflight) {
+  while (inflight) {
     try {
       return await race(inflight, options.signal);
     } catch (e) {
-      // The other flow was aborted by its own caller, not by us: run ours.
+      // The other flow was aborted by its own caller, not by us: look again
+      // (another joiner may have started one already), else run ours.
       if (!isAbortError(e) || options.signal?.aborted) throw e;
     }
   }
@@ -209,20 +262,25 @@ export async function connectGoogleSheets(http: HttpClient, options: ConnectGoog
 async function runConnect(
   http: HttpClient,
   {
-    target,
+    tab: given,
     signal,
     timeoutMs = CONNECT_TIMEOUT_MS,
     pollMs = CONNECT_POLL_MS,
     closedGraceMs = CLOSED_GRACE_MS,
+    requestTimeoutMs = REQUEST_TIMEOUT_MS,
   }: ConnectGoogleSheetsOptions,
 ): Promise<void> {
-  const res = await race(http.get<AuthorizeResponse>("/orcaagents/googlesheets/oauth2/authorize"), signal);
+  const res = await request(
+    http.get<AuthorizeResponse>("/orcaagents/googlesheets/oauth2/authorize"),
+    signal,
+    requestTimeoutMs,
+  );
   const url = checkUrl(res.authorizationUrl, AUTH_HOST, "sign-in address");
 
-  const tab = target ?? openGoogleSheetsWindow();
+  const tab = given ?? openGoogleSheetsTab();
   if (!tab) throw new Error("Popup blocked — allow popups for this site to connect Google Sheets.");
   if (tab.closed) throw new Error("Google Sheets connection cancelled.");
-  tab.location.href = url;
+  navigate(tab, url);
 
   const deadline = Date.now() + timeoutMs;
   const timedOut = (cause: unknown) => new Error("Google Sheets connection timed out.", { cause });
@@ -240,13 +298,17 @@ async function runConnect(
         failures = 0;
         lastError = undefined;
         if (status.connected) {
-          if (!target) tab.close();
+          if (!given) tab.close();
+          // Leave the "connected" page, which closes itself after a moment,
+          // so the tab is still there to show the new sheet.
+          else if (!tab.closed) tab.location.replace("about:blank");
           return;
         }
       } catch (e) {
         if (e instanceof DeadlineError) throw timedOut(lastError);
-        if (isAbortError(e)) throw e;
+        if (isAbortError(e) && signal?.aborted) throw e;
         lastError = e;
+        console.warn("Google Sheets status check failed", { attempt: failures + 1, error: e });
         if (++failures >= MAX_POLL_FAILURES) {
           const reason = e instanceof Error ? e.message : String(e);
           throw new Error(`Couldn't check the Google Sheets connection: ${reason}`, { cause: e });
@@ -266,25 +328,31 @@ async function runConnect(
 }
 
 /**
- * Connects if needed, creates the spreadsheet, and — when given a `target`
- * tab — shows it there. On failure the target tab is closed.
+ * Connects if needed, creates the spreadsheet, and — when given a `tab` —
+ * shows it there. On failure that tab is closed. If the tab is gone by the
+ * time the sheet exists (or none was given), nothing opens it: show the
+ * returned `spreadsheetUrl` as a link instead (ExportMenu does).
  */
 export async function exportToGoogleSheets(
   http: HttpClient,
   payload: ExportPayload,
   options: ConnectGoogleSheetsOptions = {},
 ): Promise<GoogleSheetsExportResult> {
-  const { target, signal } = options;
+  const { tab, signal, requestTimeoutMs = REQUEST_TIMEOUT_MS } = options;
   try {
     const body = checkPayload(payload);
-    const status = await race(fetchGoogleSheetsStatus(http), signal);
+    const status = await request(fetchGoogleSheetsStatus(http), signal, requestTimeoutMs);
     if (!status.connected) await connectGoogleSheets(http, options);
-    const res = await race(http.post<GoogleSheetsExportResult>("/orcaagents/googlesheets/export", body), signal);
-    checkUrl(res.spreadsheetUrl, SHEETS_HOST, "spreadsheet address");
-    if (target && !target.closed) target.location.href = res.spreadsheetUrl;
-    return res;
+    const res = await request(
+      http.post<GoogleSheetsExportResult>("/orcaagents/googlesheets/export", body),
+      signal,
+      requestTimeoutMs,
+    );
+    const sheetUrl = checkUrl(res.spreadsheetUrl, SHEETS_HOST, "spreadsheet address");
+    if (tab && !tab.closed) navigate(tab, sheetUrl);
+    return { ...res, spreadsheetUrl: sheetUrl };
   } catch (e) {
-    target?.close();
+    tab?.close();
     throw e;
   }
 }

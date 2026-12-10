@@ -5,6 +5,14 @@ import { LIGHT_SURFACE } from "./palette";
 
 export type ExportFormat = "csv" | "json" | "pdf" | "gsheet";
 
+/** How each format is named in the UI. */
+export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {
+  csv: "CSV",
+  json: "JSON",
+  pdf: "PDF",
+  gsheet: "Google Sheets",
+};
+
 /**
  * What every format receives. Cells are strings: the Google Sheets endpoint
  * takes `string[][]` and writes each cell as text, and CSV is text anyway.
@@ -80,7 +88,7 @@ export async function exportCsv(payload: ExportPayload): Promise<void> {
   downloadBlob(
     `${sanitizeFilename(payload.title)}.csv`,
     "text/csv;charset=utf-8",
-    `﻿${toCsv(payload.headers, payload.rows)}`,
+    `\uFEFF${toCsv(payload.headers, payload.rows)}`,
   );
 }
 
@@ -122,12 +130,9 @@ export async function exportJson(payload: ExportPayload): Promise<void> {
 type PdfLib = [typeof import("jspdf"), typeof import("jspdf-autotable")];
 let pdfLib: Promise<PdfLib> | null = null;
 
-/**
- * Loads jsPDF on first use, so apps don't ship it in their main chunk. Call
- * it early (e.g. when the menu opens) to have it ready by the time of the
- * click. A failed load is forgotten, so the next call retries.
- */
-export function loadPdfLib(): Promise<PdfLib> {
+// Loads jsPDF on first use, so apps don't ship it in their main chunk. A
+// failed load is forgotten, so the next call retries.
+function loadPdfLib(): Promise<PdfLib> {
   if (!pdfLib) {
     pdfLib = Promise.all([import("jspdf"), import("jspdf-autotable")]);
     pdfLib.catch(() => {
@@ -135,6 +140,17 @@ export function loadPdfLib(): Promise<PdfLib> {
     });
   }
   return pdfLib;
+}
+
+/**
+ * Starts loading jsPDF without waiting for it — e.g. when a menu offering
+ * PDF opens — so it's ready by the time PDF is picked. Never rejects.
+ */
+export function preloadPdfLib(): Promise<void> {
+  return loadPdfLib().then(
+    () => undefined,
+    () => undefined,
+  );
 }
 
 function hexToRgb(hex: string): [number, number, number] {

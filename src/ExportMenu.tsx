@@ -20,16 +20,17 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactElement } fr
 import { Button } from "./Button";
 import { exportErrorMessage } from "./exportErrors";
 import {
+  EXPORT_FORMAT_LABELS,
   exportCsv,
   exportJson,
   exportPdf,
-  loadPdfLib,
+  preloadPdfLib,
   resolveRows,
   type ExportFormat,
   type ExportPayload,
   type ExportRows,
 } from "./exportFormats";
-import { isAbortError, openGoogleSheetsWindow } from "./googleSheets";
+import { isGoogleSheetsTabInUse, openGoogleSheetsTab } from "./googleSheets";
 import { Menu, type MenuAlign } from "./Menu";
 import { LIGHT_TONES } from "./palette";
 
@@ -38,9 +39,10 @@ export type { ExportFormat, ExportPayload, ExportRows };
 /** What ExportMenu hands the Google Sheets handler besides the payload. */
 export interface ExportGoogleSheetsContext {
   /**
-   * A blank tab opened on the click (null if the browser blocked it). Pass it
-   * to exportToGoogleSheets as `target`: consent and the new sheet show there.
-   * If the handler leaves it blank, ExportMenu closes it afterwards.
+   * A blank tab opened on the click (null if the browser blocked it).
+   * exportToGoogleSheets shows Google sign-in and then the new spreadsheet
+   * there. ExportMenu closes it if the export fails or is aborted, or if the
+   * Google Sheets helpers never used it.
    */
   tab: Window | null;
   /** Aborted when the menu unmounts mid-export. */
@@ -53,7 +55,12 @@ export interface ExportMenuProps {
   rows: ExportRows;
   /** Which formats to show. Defaults to [csv, json, pdf, gsheet-if-wired]. */
   formats?: ExportFormat[];
-  /** Server-side Google Sheets exporter. Omit to hide the Sheets option. */
+  /**
+   * Server-side Google Sheets exporter. Omit to hide the Sheets option.
+   * Usually `(payload, context) => exportToGoogleSheets(http, payload, context)`.
+   * If it resolves to `{ spreadsheetUrl }` and the tab couldn't show the
+   * sheet (blocked or closed), ExportMenu shows an "Open in Google Sheets" link.
+   */
   onExportGoogleSheets?: (payload: ExportPayload, context: ExportGoogleSheetsContext) => Promise<unknown>;
   /**
    * Called with the original error when an export fails. When set, the host
@@ -69,13 +76,6 @@ export interface ExportMenuProps {
   style?: CSSProperties;
   disabled?: boolean;
 }
-
-const FORMAT_LABELS: Record<ExportFormat, string> = {
-  csv: "CSV",
-  json: "JSON",
-  pdf: "PDF",
-  gsheet: "Google Sheets",
-};
 
 const BUSY_LABEL: Record<ExportFormat, string> = {
   csv: "Exporting CSV…",
@@ -200,16 +200,13 @@ const FORMAT_ICONS: Record<ExportFormat, () => ReactElement> = {
 
 const ROOT_STYLE: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 12 };
 const ERROR_STYLE: CSSProperties = { fontSize: 12, lineHeight: "16px", color: LIGHT_TONES.danger.fg };
+const NOTICE_STYLE: CSSProperties = { fontSize: 12, lineHeight: "16px" };
 const ICON_STYLE: CSSProperties = { display: "inline-flex", alignItems: "center" };
 
-/** Closes a tab the handler never navigated away from about:blank. */
-function closeIfBlank(tab: Window | null) {
-  if (!tab || tab.closed) return;
-  try {
-    if (tab.location.href === "about:blank") tab.close();
-  } catch {
-    // Cross-origin now, so the handler navigated it: leave it open.
-  }
+/** The handler's spreadsheet link, if it returned one (as exportToGoogleSheets does). */
+function spreadsheetUrlOf(result: unknown): string | null {
+  const url = (result as { spreadsheetUrl?: unknown } | null | undefined)?.spreadsheetUrl;
+  return typeof url === "string" && url.startsWith("https://") ? url : null;
 }
 
 export function ExportMenu({
@@ -227,6 +224,8 @@ export function ExportMenu({
 }: ExportMenuProps) {
   const [busy, setBusy] = useState<ExportFormat | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Set when a spreadsheet was created but no tab could show it.
+  const [sheetUrl, setSheetUrl] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
 
   // Abort a running export (e.g. Google consent polling) when the menu goes away.
@@ -241,8 +240,10 @@ export function ExportMenu({
     controller.current = ctl;
     setBusy(format);
     setError(null);
+    setSheetUrl(null);
     try {
       const payload: ExportPayload = { title, headers, rows: await resolveRows(rows) };
+      ctl.signal.throwIfAborted();
       switch (format) {
         case "csv":
           await exportCsv(payload);
@@ -253,14 +254,19 @@ export function ExportMenu({
         case "pdf":
           await exportPdf(payload);
           break;
-        case "gsheet":
-          await onExportGoogleSheets?.(payload, { tab, signal: ctl.signal });
-          closeIfBlank(tab);
+        case "gsheet": {
+          const result = await onExportGoogleSheets?.(payload, { tab, signal: ctl.signal });
+          const shown = !!tab && !tab.closed && isGoogleSheetsTabInUse(tab);
+          if (!shown) {
+            tab?.close();
+            setSheetUrl(spreadsheetUrlOf(result));
+          }
           break;
+        }
       }
     } catch (e) {
       tab?.close();
-      if (isAbortError(e)) return;
+      if (ctl.signal.aborted) return;
       console.error("ExportMenu export failed", { format, error: e });
       if (onError) {
         try {
@@ -281,7 +287,7 @@ export function ExportMenu({
   // any await, or the browser blocks it.
   const pick = (id: string) => {
     const format = id as ExportFormat;
-    void runExport(format, format === "gsheet" ? openGoogleSheetsWindow() : null);
+    void runExport(format, format === "gsheet" ? openGoogleSheetsTab() : null);
   };
 
   const cannotExport = !!disabled || items.length === 0;
@@ -293,6 +299,14 @@ export function ExportMenu({
           {error}
         </span>
       ) : null}
+      {sheetUrl ? (
+        <span role="status" style={NOTICE_STYLE}>
+          Spreadsheet created.{" "}
+          <a href={sheetUrl} target="_blank" rel="noopener noreferrer">
+            Open in Google Sheets
+          </a>
+        </span>
+      ) : null}
       <Menu
         align={align}
         disabled={cannotExport || !!busy}
@@ -301,7 +315,7 @@ export function ExportMenu({
           const Icon = FORMAT_ICONS[f];
           return {
             id: f,
-            label: FORMAT_LABELS[f],
+            label: EXPORT_FORMAT_LABELS[f],
             icon: (
               <span style={ICON_STYLE}>
                 <Icon />
@@ -323,11 +337,12 @@ export function ExportMenu({
             aria-haspopup="menu"
             aria-expanded={open}
             onClick={() => {
-              // Opening: drop a stale error and start fetching jsPDF so it's
+              // Opening: drop stale messages and start fetching jsPDF so it's
               // ready by the time PDF is picked.
               if (open) return;
               setError(null);
-              if (items.includes("pdf")) loadPdfLib().catch(() => undefined);
+              setSheetUrl(null);
+              if (items.includes("pdf")) void preloadPdfLib();
             }}
           >
             {busy ? BUSY_LABEL[busy] : label}

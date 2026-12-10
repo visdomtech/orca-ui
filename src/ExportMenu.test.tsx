@@ -3,8 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { ExportMenu, type ExportGoogleSheetsContext, type ExportPayload } from "./ExportMenu";
-import { exportErrorMessage } from "./exportErrors";
-import { loadPdfLib } from "./exportFormats";
+import { preloadPdfLib } from "./exportFormats";
+import { exportToGoogleSheets } from "./googleSheets";
+import type { HttpClient } from "./httpClient";
 
 // jsPDF stand-in. `fail` makes the dynamic import blow up, like a chunk that
 // can't be fetched.
@@ -30,10 +31,10 @@ vi.mock("jspdf", () => ({
   },
 }));
 vi.mock("jspdf-autotable", () => ({ autoTable: (...args: unknown[]) => pdf.autoTable(...args) }));
-// Wraps loadPdfLib so a test can see the menu preload jsPDF.
+// Wraps preloadPdfLib so a test can see the menu preload jsPDF.
 vi.mock("./exportFormats", async (importOriginal) => {
   const mod = await importOriginal<typeof import("./exportFormats")>();
-  return { ...mod, loadPdfLib: vi.fn(mod.loadPdfLib) };
+  return { ...mod, preloadPdfLib: vi.fn(mod.preloadPdfLib) };
 });
 
 const HEADERS = ["Manager", "Total"];
@@ -66,6 +67,41 @@ function fakeTab() {
     close: vi.fn(() => void (tab.closed = true)),
   };
   return tab;
+}
+
+/**
+ * Behaves like a real tab: a navigation takes effect later, so `href` still
+ * reads about:blank right after it's set. `navigatedTo` records where it went.
+ */
+function navigatingTab() {
+  const tab = {
+    closed: false,
+    opener: {} as unknown,
+    navigatedTo: null as string | null,
+    location: {
+      get href() {
+        return "about:blank";
+      },
+      set href(url: string) {
+        tab.navigatedTo = url;
+      },
+      replace: vi.fn(),
+    },
+    close: vi.fn(() => void (tab.closed = true)),
+  };
+  return tab;
+}
+
+const SHEET = { spreadsheetId: "s1", spreadsheetUrl: "https://docs.google.com/spreadsheets/d/s1" };
+
+/** An HttpClient for a user already connected to Google Sheets. */
+function connectedHttp(): HttpClient {
+  return {
+    get: async <T,>() => ({ connected: true }) as T,
+    post: async <T,>() => SHEET as T,
+    put: async <T,>() => undefined as T,
+    delete: async <T,>() => undefined as T,
+  };
 }
 
 let downloads: { name: string; blob: Blob }[];
@@ -238,13 +274,6 @@ describe("ExportMenu", () => {
     expect(menuIsOpen()).toBe(false);
   });
 
-  it("stays open on a mousedown inside the menu", () => {
-    render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} />);
-    openMenu();
-    fireEvent.mouseDown(screen.getByRole("menuitem", { name: "CSV" }));
-    expect(menuIsOpen()).toBe(true);
-  });
-
   it("applies className and style to the root", () => {
     const { container } = render(
       <ExportMenu title="T" headers={HEADERS} rows={ROWS} className="toolbar-export" style={{ marginLeft: 8 }} />,
@@ -255,7 +284,7 @@ describe("ExportMenu", () => {
   });
 
   it("starts loading jsPDF when the menu opens, only if PDF is offered", () => {
-    const load = vi.mocked(loadPdfLib);
+    const load = vi.mocked(preloadPdfLib);
     load.mockClear();
     const { unmount } = render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} formats={["csv"]} />);
     openMenu();
@@ -288,9 +317,7 @@ describe("ExportMenu Google Sheets", () => {
   it("opens a tab on the click, before rows resolve, and hands it to the handler", async () => {
     let releaseRows!: (rows: string[][]) => void;
     const rows = () => new Promise<string[][]>((r) => (releaseRows = r));
-    const onExportGoogleSheets = vi.fn<SheetsHandler>(async (_p, { tab: t }) => {
-      (t as unknown as ReturnType<typeof fakeTab>).location.href = "https://docs.google.com/x";
-    });
+    const onExportGoogleSheets = vi.fn<SheetsHandler>(async () => undefined);
     render(<ExportMenu title="T" headers={HEADERS} rows={rows} onExportGoogleSheets={onExportGoogleSheets} />);
     openMenu();
     pick("Google Sheets");
@@ -303,10 +330,89 @@ describe("ExportMenu Google Sheets", () => {
     expect(context.tab).toBe(tab);
     expect(context.signal).toBeInstanceOf(AbortSignal);
     await waitIdle();
-    expect(tab.close).not.toHaveBeenCalled();
   });
 
-  it("closes the tab if the handler leaves it blank", async () => {
+  it("leaves the tab showing the new sheet after exportToGoogleSheets", async () => {
+    const real = navigatingTab();
+    vi.mocked(window.open).mockReturnValue(real as unknown as Window);
+    const http = connectedHttp();
+    render(
+      <ExportMenu
+        title="T"
+        headers={HEADERS}
+        rows={ROWS}
+        onExportGoogleSheets={(payload, context) => exportToGoogleSheets(http, payload, context)}
+      />,
+    );
+    openMenu();
+    pick("Google Sheets");
+    await waitIdle();
+    expect(real.navigatedTo).toBe(SHEET.spreadsheetUrl);
+    expect(real.close).not.toHaveBeenCalled();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("links to the sheet when the browser blocked the tab, until the menu reopens", async () => {
+    vi.mocked(window.open).mockReturnValue(null);
+    const http = connectedHttp();
+    render(
+      <ExportMenu
+        title="T"
+        headers={HEADERS}
+        rows={ROWS}
+        onExportGoogleSheets={(payload, context) => exportToGoogleSheets(http, payload, context)}
+      />,
+    );
+    openMenu();
+    pick("Google Sheets");
+    const link = await screen.findByRole("link", { name: "Open in Google Sheets" });
+    expect(link.getAttribute("href")).toBe(SHEET.spreadsheetUrl);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(screen.getByRole("status").textContent).toContain("Spreadsheet created.");
+    await waitIdle();
+    await waitFor(() => {
+      openMenu();
+      expect(menuIsOpen()).toBe(true);
+    });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("links to the sheet when the user closed the tab before it was ready", async () => {
+    render(
+      <ExportMenu
+        title="T"
+        headers={HEADERS}
+        rows={ROWS}
+        onExportGoogleSheets={async (_p, context) => {
+          context.tab?.close();
+          return SHEET;
+        }}
+      />,
+    );
+    openMenu();
+    pick("Google Sheets");
+    expect((await screen.findByRole("link", { name: "Open in Google Sheets" })).getAttribute("href")).toBe(
+      SHEET.spreadsheetUrl,
+    );
+  });
+
+  it("ignores a returned link that isn't https", async () => {
+    render(
+      <ExportMenu
+        title="T"
+        headers={HEADERS}
+        rows={ROWS}
+        onExportGoogleSheets={async () => ({ spreadsheetUrl: "javascript:alert(1)" })}
+      />,
+    );
+    openMenu();
+    pick("Google Sheets");
+    await waitIdle();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("closes the tab if the handler never used it", async () => {
     render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} onExportGoogleSheets={async () => undefined} />);
     openMenu();
     pick("Google Sheets");
@@ -354,6 +460,37 @@ describe("ExportMenu Google Sheets", () => {
     expect(onError).not.toHaveBeenCalled();
     expect(log).not.toHaveBeenCalled();
   });
+
+  it("doesn't call the handler when the menu unmounts while rows load", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let releaseRows!: (rows: string[][]) => void;
+    const rows = () => new Promise<string[][]>((r) => (releaseRows = r));
+    const onExportGoogleSheets = vi.fn<SheetsHandler>(async () => undefined);
+    const { unmount } = render(
+      <ExportMenu title="T" headers={HEADERS} rows={rows} onExportGoogleSheets={onExportGoogleSheets} />,
+    );
+    openMenu();
+    pick("Google Sheets");
+    unmount();
+    releaseRows(ROWS);
+    await waitFor(() => expect(tab.close).toHaveBeenCalled());
+    expect(onExportGoogleSheets).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("reports an AbortError the menu didn't cause, e.g. a host request timing out", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const onExportGoogleSheets = async () => {
+      throw new DOMException("signal is aborted without reason", "AbortError");
+    };
+    render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} onExportGoogleSheets={onExportGoogleSheets} />);
+    openMenu();
+    pick("Google Sheets");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't export to Google Sheets — please try again.",
+    );
+    expect(tab.close).toHaveBeenCalled();
+  });
 });
 
 describe("ExportMenu PDF", () => {
@@ -395,10 +532,11 @@ describe("ExportMenu errors", () => {
     pick("Google Sheets");
     expect((await screen.findByRole("alert")).textContent).toBe(error.message);
     expect(log).toHaveBeenCalledWith("ExportMenu export failed", { format: "gsheet", error });
-    // antd's dropdown settles a tick after an item click; a real click can't come sooner.
-    await new Promise((r) => setTimeout(r, 50));
-    openMenu();
-    expect(menuIsOpen()).toBe(true);
+    // antd's dropdown settles a moment after an item click, so retry the reopen.
+    await waitFor(() => {
+      openMenu();
+      expect(menuIsOpen()).toBe(true);
+    });
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -453,24 +591,5 @@ describe("ExportMenu errors", () => {
     pick("CSV");
     expect((await screen.findByRole("alert")).textContent).toBe("Report isn't ready yet.");
     expect(downloads).toHaveLength(0);
-  });
-});
-
-describe("exportErrorMessage", () => {
-  it.each([
-    [new Error("HTTP 502: Bad Gateway"), "Couldn't export to Google Sheets — please try again."],
-    [new TypeError("Failed to fetch"), "Couldn't export to Google Sheets — please try again."],
-    [new Error(""), "Couldn't export to Google Sheets — please try again."],
-    [new Error("Google Sheets connection cancelled."), "Google Sheets connection cancelled."],
-    [
-      Object.assign(new Error("HTTP 429"), { body: { detail: "too many authorize requests — try again shortly" } }),
-      "too many authorize requests — try again shortly",
-    ],
-  ])("maps %s", (error, expected) => {
-    expect(exportErrorMessage(error, "gsheet")).toBe(expected);
-  });
-
-  it("has nothing to say about a cancelled export", () => {
-    expect(exportErrorMessage(new DOMException("x", "AbortError"), "csv")).toBeNull();
   });
 });

@@ -785,7 +785,7 @@ export function ExportMenuStory() {
   return (
     <StoryPanel
       title="ExportMenu"
-      description="Export ▾ dropdown from @doublefin/orca-ui/export-menu (install jspdf + jspdf-autotable). CSV, JSON and PDF are built in the browser; Google Sheets appears when onExportGoogleSheets is wired — pass its tab to exportToGoogleSheets(http, payload, { target: tab, signal })."
+      description="Export ▾ dropdown from @doublefin/orca-ui/export-menu (install jspdf + jspdf-autotable). CSV, JSON and PDF are built in the browser; Google Sheets appears when onExportGoogleSheets is wired — wire it as (payload, context) => exportToGoogleSheets(http, payload, context)."
     >
       <Variant label="Default (CSV, JSON, PDF)">
         <ExportMenu title="Review completion" headers={EXPORT_HEADERS} rows={EXPORT_ROWS} />

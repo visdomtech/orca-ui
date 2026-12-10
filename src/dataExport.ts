@@ -7,11 +7,12 @@ export { ExportMenu } from "./ExportMenu";
 export type { ExportGoogleSheetsContext, ExportMenuProps } from "./ExportMenu";
 export { exportErrorMessage } from "./exportErrors";
 export {
+  EXPORT_FORMAT_LABELS,
   exportCsv,
   exportJson,
   exportPdf,
-  loadPdfLib,
   PDF_MAX_ROWS,
+  preloadPdfLib,
   resolveRows,
   sanitizeFilename,
   toCsv,
@@ -25,7 +26,8 @@ export {
   fetchGoogleSheetsStatus,
   GOOGLE_SHEETS_LIMITS,
   isAbortError,
-  openGoogleSheetsWindow,
+  isGoogleSheetsTabInUse,
+  openGoogleSheetsTab,
 } from "./googleSheets";
 export type { ConnectGoogleSheetsOptions, GoogleSheetsExportResult, GoogleSheetsStatus } from "./googleSheets";
 export type { HttpClient } from "./httpClient";
