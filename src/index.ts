@@ -83,6 +83,16 @@ export { Tooltip } from "./Tooltip";
 export type { TooltipProps, TooltipPlacement } from "./Tooltip";
 export { Menu, MeatballMenu } from "./Menu";
 export type { MenuProps, MeatballMenuProps, MenuItem, MenuAction, MenuAlign } from "./Menu";
+export { ExportMenu } from "./ExportMenu";
+export { sanitizeFilename, toCsv } from "./exportFormats";
+export type { ExportMenuProps, ExportFormat, ExportPayload } from "./ExportMenu";
+export {
+  connectGoogleSheets,
+  disconnectGoogleSheets,
+  exportToGoogleSheets,
+  fetchGoogleSheetsStatus,
+} from "./googleSheets";
+export type { GoogleSheetsExportResult, GoogleSheetsStatus } from "./googleSheets";
 
 // Bucket 2 — Layout shells
 export { TwoPane } from "./TwoPane";
