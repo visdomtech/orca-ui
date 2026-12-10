@@ -3,7 +3,7 @@ import { EXPORT_FORMAT_LABELS, type ExportFormat } from "./exportFormats";
 // Messages that say nothing a user can act on: bare status lines, network
 // failures, aborts, and a lazy chunk (e.g. jsPDF) that couldn't be fetched.
 const UNHELPFUL =
-  /^HTTP \d+|failed to fetch|networkerror|network request failed|load failed|dynamically imported module|loading (css )?chunk \S+ failed|aborted/i;
+  /^HTTP \d+|failed to fetch|networkerror|network request failed|\bload failed\b|dynamically imported module|loading (css )?chunk \S+ failed|signal is aborted|operation was aborted|^aborted\b/i;
 
 /**
  * Why an export failed, in words a user can act on. Clear messages pass

@@ -46,12 +46,19 @@ describe("MeatballMenu", () => {
     expect(screen.queryByRole("menuitem")).toBeNull();
   });
 
-  it("puts focus back on its button when Escape closes it", async () => {
-    render(<MeatballMenu items={ITEMS} onSelect={() => undefined} />);
+  it("puts focus back on its button, without scrolling, when an item is chosen from the keyboard", async () => {
+    const onSelect = vi.fn();
+    render(<MeatballMenu items={ITEMS} onSelect={onSelect} />);
     trigger().focus();
     fireEvent.click(trigger());
+    // antd focuses the menu a few animation frames after it opens.
     await waitFor(() => expect(document.activeElement?.closest('[role="menu"]')).toBeTruthy());
-    fireEvent.keyDown(document.activeElement!, { key: "Escape", keyCode: 27 });
-    await waitFor(() => expect(document.activeElement).toBe(trigger()));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown", keyCode: 40 });
+    await waitFor(() => expect(screen.getAllByRole("menuitem")).toContain(document.activeElement));
+    const focus = vi.spyOn(trigger(), "focus");
+    fireEvent.click(document.activeElement!);
+    expect(onSelect).toHaveBeenCalledWith("edit");
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(document.activeElement).toBe(trigger());
   });
 });

@@ -14,6 +14,18 @@ describe("exportErrorMessage", () => {
     ["an abort", new DOMException("signal is aborted without reason", "AbortError"), GENERIC],
     ["a chunk that couldn't load", new Error("Loading chunk 42 failed."), GENERIC],
     ["a clear message", new Error("Google Sheets connection cancelled."), "Google Sheets connection cancelled."],
+    ["Safari's network failure", new TypeError("Load failed"), GENERIC],
+    ["an aborted operation", new DOMException("The operation was aborted.", "AbortError"), GENERIC],
+    [
+      "a server reason mentioning an upload",
+      new Error("Upload failed: Drive storage quota exceeded"),
+      "Upload failed: Drive storage quota exceeded",
+    ],
+    [
+      "a server reason mentioning an abort",
+      new Error("Export aborted: the spreadsheet is locked"),
+      "Export aborted: the spreadsheet is locked",
+    ],
     [
       "a message that merely mentions chunks",
       new Error("Export the report in smaller chunks."),

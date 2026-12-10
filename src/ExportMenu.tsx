@@ -30,7 +30,7 @@ import {
   type ExportPayload,
   type ExportRows,
 } from "./exportFormats";
-import { isGoogleSheetsTabInUse, openGoogleSheetsTab } from "./googleSheets";
+import { isGoogleSheetsUrl, openGoogleSheetsTab } from "./googleSheets";
 import { Menu, type MenuAlign } from "./Menu";
 import { LIGHT_TONES } from "./palette";
 
@@ -41,8 +41,11 @@ export interface ExportGoogleSheetsContext {
   /**
    * A blank tab opened on the click (null if the browser blocked it).
    * exportToGoogleSheets shows Google sign-in and then the new spreadsheet
-   * there. ExportMenu closes it if the export fails or is aborted, or if the
-   * Google Sheets helpers never used it.
+   * there. ExportMenu keeps it only if the handler resolves to
+   * `{ shownInTab: true }` (as exportToGoogleSheets does when it showed the
+   * sheet); otherwise, and when the export fails or is aborted, it's closed.
+   * A custom handler that shows something in the tab itself must say so the
+   * same way.
    */
   tab: Window | null;
   /** Aborted when the menu unmounts mid-export. */
@@ -58,8 +61,9 @@ export interface ExportMenuProps {
   /**
    * Server-side Google Sheets exporter. Omit to hide the Sheets option.
    * Usually `(payload, context) => exportToGoogleSheets(http, payload, context)`.
-   * If it resolves to `{ spreadsheetUrl }` and the tab couldn't show the
-   * sheet (blocked or closed), ExportMenu shows an "Open in Google Sheets" link.
+   * If it resolves to `{ spreadsheetUrl }` (a docs.google.com address) and
+   * the sheet isn't showing in the tab, ExportMenu shows an "Open in Google
+   * Sheets" link.
    */
   onExportGoogleSheets?: (payload: ExportPayload, context: ExportGoogleSheetsContext) => Promise<unknown>;
   /**
@@ -203,10 +207,13 @@ const ERROR_STYLE: CSSProperties = { fontSize: 12, lineHeight: "16px", color: LI
 const NOTICE_STYLE: CSSProperties = { fontSize: 12, lineHeight: "16px" };
 const ICON_STYLE: CSSProperties = { display: "inline-flex", alignItems: "center" };
 
-/** The handler's spreadsheet link, if it returned one (as exportToGoogleSheets does). */
-function spreadsheetUrlOf(result: unknown): string | null {
-  const url = (result as { spreadsheetUrl?: unknown } | null | undefined)?.spreadsheetUrl;
-  return typeof url === "string" && url.startsWith("https://") ? url : null;
+/** What the Sheets handler resolved to, as far as ExportMenu cares. */
+function sheetResult(result: unknown): { url: string | null; shownInTab: boolean } {
+  const r = (result ?? {}) as { spreadsheetUrl?: unknown; shownInTab?: unknown };
+  return {
+    url: isGoogleSheetsUrl(r.spreadsheetUrl) ? (r.spreadsheetUrl as string) : null,
+    shownInTab: r.shownInTab === true,
+  };
 }
 
 export function ExportMenu({
@@ -255,11 +262,10 @@ export function ExportMenu({
           await exportPdf(payload);
           break;
         case "gsheet": {
-          const result = await onExportGoogleSheets?.(payload, { tab, signal: ctl.signal });
-          const shown = !!tab && !tab.closed && isGoogleSheetsTabInUse(tab);
-          if (!shown) {
+          const result = sheetResult(await onExportGoogleSheets?.(payload, { tab, signal: ctl.signal }));
+          if (!result.shownInTab || !tab || tab.closed) {
             tab?.close();
-            setSheetUrl(spreadsheetUrlOf(result));
+            setSheetUrl(result.url);
           }
           break;
         }

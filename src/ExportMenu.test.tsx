@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock }
 
 import { ExportMenu, type ExportGoogleSheetsContext, type ExportPayload } from "./ExportMenu";
 import { preloadPdfLib } from "./exportFormats";
-import { exportToGoogleSheets } from "./googleSheets";
+import { connectGoogleSheets, exportToGoogleSheets } from "./googleSheets";
 import type { HttpClient } from "./httpClient";
 
 // jsPDF stand-in. `fail` makes the dynamic import blow up, like a chunk that
@@ -63,7 +63,7 @@ function fakeTab() {
   const tab = {
     closed: false,
     opener: {} as unknown,
-    location: { href: "about:blank" },
+    location: { href: "about:blank", replace: vi.fn() },
     close: vi.fn(() => void (tab.closed = true)),
   };
   return tab;
@@ -141,6 +141,14 @@ const waitIdle = () =>
     expect(button.disabled).toBe(false);
     return button;
   });
+
+/** Once the export has settled and the menu has closed, one click reopens it. */
+async function reopenAfterPick() {
+  await waitIdle();
+  await waitFor(() => expect(menuIsOpen()).toBe(false));
+  openMenu();
+  expect(menuIsOpen()).toBe(true);
+}
 
 type SheetsHandler = (p: ExportPayload, c: ExportGoogleSheetsContext) => Promise<unknown>;
 
@@ -370,12 +378,55 @@ describe("ExportMenu Google Sheets", () => {
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     expect(screen.getByRole("status").textContent).toContain("Spreadsheet created.");
-    await waitIdle();
-    await waitFor(() => {
-      openMenu();
-      expect(menuIsOpen()).toBe(true);
-    });
+    await reopenAfterPick();
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("closes a tab used only for sign-in and links to the sheet the handler made", async () => {
+    let checks = 0; // not connected on the first status check, connected after
+    const http: HttpClient = {
+      get: async <T,>(path: string) =>
+        (path.endsWith("/authorize")
+          ? { authorizationUrl: "https://accounts.google.com/o/oauth2/auth" }
+          : { connected: checks++ > 0 }) as T,
+      post: async <T,>() => undefined as T,
+      put: async <T,>() => undefined as T,
+      delete: async <T,>() => undefined as T,
+    };
+    render(
+      <ExportMenu
+        title="T"
+        headers={HEADERS}
+        rows={ROWS}
+        onExportGoogleSheets={async (_p, context) => {
+          await connectGoogleSheets(http, { ...context, pollMs: 1 });
+          return SHEET; // uploaded some other way; nothing shown in the tab
+        }}
+      />,
+    );
+    openMenu();
+    pick("Google Sheets");
+    expect((await screen.findByRole("link", { name: "Open in Google Sheets" })).getAttribute("href")).toBe(
+      SHEET.spreadsheetUrl,
+    );
+    expect(tab.location.href).toBe("https://accounts.google.com/o/oauth2/auth");
+    expect(tab.close).toHaveBeenCalled();
+  });
+
+  it("only links to Google Sheets addresses", async () => {
+    vi.mocked(window.open).mockReturnValue(null);
+    render(
+      <ExportMenu
+        title="T"
+        headers={HEADERS}
+        rows={ROWS}
+        onExportGoogleSheets={async () => ({ spreadsheetUrl: "https://evil.example/spreadsheets/d/s1" })}
+      />,
+    );
+    openMenu();
+    pick("Google Sheets");
+    await waitIdle();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("links to the sheet when the user closed the tab before it was ready", async () => {
@@ -532,11 +583,7 @@ describe("ExportMenu errors", () => {
     pick("Google Sheets");
     expect((await screen.findByRole("alert")).textContent).toBe(error.message);
     expect(log).toHaveBeenCalledWith("ExportMenu export failed", { format: "gsheet", error });
-    // antd's dropdown settles a moment after an item click, so retry the reopen.
-    await waitFor(() => {
-      openMenu();
-      expect(menuIsOpen()).toBe(true);
-    });
+    await reopenAfterPick();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

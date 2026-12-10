@@ -6,7 +6,7 @@ import {
   disconnectGoogleSheets,
   exportToGoogleSheets,
   GOOGLE_SHEETS_LIMITS,
-  isGoogleSheetsTabInUse,
+  isGoogleSheetsUrl,
   openGoogleSheetsTab,
 } from "./googleSheets";
 import type { HttpClient } from "./httpClient";
@@ -94,7 +94,7 @@ describe("exportToGoogleSheets", () => {
     const http = fakeHttp([true]);
     const open = vi.spyOn(window, "open");
     const tab = fakeTab();
-    await expect(exportToGoogleSheets(http, PAYLOAD, { tab: asWindow(tab) })).resolves.toEqual(SHEET);
+    await expect(exportToGoogleSheets(http, PAYLOAD, { tab: asWindow(tab) })).resolves.toEqual({ ...SHEET, shownInTab: true });
     expect(open).not.toHaveBeenCalled();
     expect(http.post).toHaveBeenCalledWith("/orcaagents/googlesheets/export", PAYLOAD);
     expect(tab.location.href).toBe(SHEET.spreadsheetUrl);
@@ -109,26 +109,31 @@ describe("exportToGoogleSheets", () => {
         if (call === 1) expect(tab.location.href).toBe(AUTH_URL);
       },
     });
-    await expect(exportToGoogleSheets(http, PAYLOAD, { tab: asWindow(tab), pollMs: 1 })).resolves.toEqual(SHEET);
+    await expect(exportToGoogleSheets(http, PAYLOAD, { tab: asWindow(tab), pollMs: 1 })).resolves.toEqual({ ...SHEET, shownInTab: true });
     expect(open).not.toHaveBeenCalled();
     expect(tab.location.href).toBe(SHEET.spreadsheetUrl);
     expect(tab.close).not.toHaveBeenCalled();
-  });
-
-  it("marks the tab as in use once it shows the sheet", async () => {
-    const tab = fakeTab();
-    expect(isGoogleSheetsTabInUse(asWindow(tab))).toBe(false);
-    await exportToGoogleSheets(fakeHttp([true]), PAYLOAD, { tab: asWindow(tab) });
-    expect(isGoogleSheetsTabInUse(asWindow(tab))).toBe(true);
   });
 
   it("returns the link without opening anything when the tab is gone", async () => {
     const open = vi.spyOn(window, "open");
     const tab = fakeTab();
     tab.closed = true;
-    await expect(exportToGoogleSheets(fakeHttp([true]), PAYLOAD, { tab: asWindow(tab) })).resolves.toEqual(SHEET);
+    await expect(exportToGoogleSheets(fakeHttp([true]), PAYLOAD, { tab: asWindow(tab) })).resolves.toEqual({
+      ...SHEET,
+      shownInTab: false,
+    });
     expect(open).not.toHaveBeenCalled();
-    expect(isGoogleSheetsTabInUse(asWindow(tab))).toBe(false);
+  });
+
+  it("says the sheet wasn't shown when no tab was given", async () => {
+    await expect(exportToGoogleSheets(fakeHttp([true]), PAYLOAD)).resolves.toEqual({ ...SHEET, shownInTab: false });
+  });
+
+  it("reports an empty answer from the server as an invalid address", async () => {
+    const http = fakeHttp([true]);
+    http.post.mockResolvedValueOnce(undefined as unknown as typeof SHEET);
+    await expect(exportToGoogleSheets(http, PAYLOAD)).rejects.toThrow("invalid spreadsheet address");
   });
 
   it("moves the tab off the self-closing \"connected\" page before the sheet is ready", async () => {
@@ -146,7 +151,7 @@ describe("exportToGoogleSheets", () => {
   it("opens its own tab for consent when none is given, and closes it once connected", async () => {
     const { tab, open } = openTab();
     const http = fakeHttp([false, false, true]);
-    await expect(exportToGoogleSheets(http, PAYLOAD, { pollMs: 1 })).resolves.toEqual(SHEET);
+    await expect(exportToGoogleSheets(http, PAYLOAD, { pollMs: 1 })).resolves.toEqual({ ...SHEET, shownInTab: false });
     expect(open).toHaveBeenCalledWith("about:blank", "_blank");
     expect(tab.close).toHaveBeenCalled();
   });
@@ -207,14 +212,26 @@ describe("exportToGoogleSheets", () => {
     expect(tab.close).toHaveBeenCalled();
   });
 
-  it("gives up on a sheet request that never answers", async () => {
+  it("gives up on a sheet request that never answers, warning that the sheet may still appear", async () => {
     const tab = fakeTab();
     const http = fakeHttp([true]);
     http.post.mockImplementationOnce(never);
-    await expect(
-      exportToGoogleSheets(http, PAYLOAD, { tab: asWindow(tab), requestTimeoutMs: 10 }),
-    ).rejects.toThrow("Google Sheets didn't respond in time");
+    const err = (await exportToGoogleSheets(http, PAYLOAD, { tab: asWindow(tab), requestTimeoutMs: 10 }).catch(
+      (e: unknown) => e,
+    )) as Error;
+    expect(err.message).toBe(
+      "Google Sheets is taking too long. The spreadsheet may still appear in your Google Drive — check there before trying again.",
+    );
+    expect(err.cause).toEqual({ step: "export", timeoutMs: 10 });
     expect(tab.close).toHaveBeenCalled();
+  });
+
+  it("names the status check when it never answers", async () => {
+    const err = (await exportToGoogleSheets(fakeHttp(["hang"]), PAYLOAD, { requestTimeoutMs: 10 }).catch(
+      (e: unknown) => e,
+    )) as Error;
+    expect(err.message).toBe("Google Sheets didn't respond in time — please try again.");
+    expect(err.cause).toEqual({ step: "status", timeoutMs: 10 });
   });
 
   it.each([
@@ -239,7 +256,17 @@ describe("exportToGoogleSheets", () => {
   it("accepts a cell right at the byte limit", async () => {
     const http = fakeHttp([true]);
     const cell = "x".repeat(GOOGLE_SHEETS_LIMITS.maxCellLength);
-    await expect(exportToGoogleSheets(http, { title: "T", headers: ["a"], rows: [[cell]] })).resolves.toEqual(SHEET);
+    await expect(exportToGoogleSheets(http, { title: "T", headers: ["a"], rows: [[cell]] })).resolves.toMatchObject(
+      SHEET,
+    );
+  });
+
+  it("counts control characters at their escaped JSON size", async () => {
+    // 2M control characters: 6 MB at 3 bytes each, but 12 MB once escaped.
+    const http = fakeHttp([true]);
+    const rows = Array.from({ length: 100 }, () => ["\u0001".repeat(20_000)]);
+    await expect(exportToGoogleSheets(http, { title: "T", headers: ["a"], rows })).rejects.toThrow("Too much data");
+    expect(http.post).not.toHaveBeenCalled();
   });
 
   describe("size limits", () => {
@@ -279,6 +306,31 @@ describe("connectGoogleSheets", () => {
       },
     });
     await expect(connectGoogleSheets(http, { tab: asWindow(tab), pollMs: 1 })).resolves.toBeUndefined();
+    // Nothing to move off the "connected" page once the tab is closed.
+    expect(tab.location.replace).not.toHaveBeenCalled();
+  });
+
+  it("closes the given tab when aborted during the sign-in request", async () => {
+    const tab = fakeTab();
+    const http = fakeHttp([false]);
+    http.get.mockImplementationOnce(never);
+    const controller = new AbortController();
+    const pending = connectGoogleSheets(http, { tab: asWindow(tab), signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(tab.close).toHaveBeenCalled();
+  });
+
+  it("closes the given tab when aborted while waiting on another flow", async () => {
+    openTab();
+    const first = connectGoogleSheets(fakeHttp([false]), { pollMs: 1, timeoutMs: 50 }).catch(() => undefined);
+    const tab = fakeTab();
+    const controller = new AbortController();
+    const joined = connectGoogleSheets(fakeHttp([false]), { tab: asWindow(tab), signal: controller.signal });
+    controller.abort();
+    await expect(joined).rejects.toMatchObject({ name: "AbortError" });
+    expect(tab.close).toHaveBeenCalled();
+    await first;
   });
 
   it("keeps polling for the grace period after the tab closes", async () => {
@@ -318,6 +370,7 @@ describe("connectGoogleSheets", () => {
     const http = fakeHttp([false], { authUrl: "javascript:alert(1)" });
     await expect(connectGoogleSheets(http, { tab: asWindow(tab) })).rejects.toThrow("unexpected sign-in address");
     expect(tab.location.href).toBe("about:blank");
+    expect(tab.close).toHaveBeenCalled();
     const lookAlike = fakeHttp([false], { authUrl: "https://accounts.google.com.evil.example/x" });
     await expect(connectGoogleSheets(lookAlike, { tab: asWindow(tab) })).rejects.toThrow("unexpected sign-in address");
   });
@@ -337,9 +390,9 @@ describe("connectGoogleSheets", () => {
     const open = vi.spyOn(window, "open");
     const http = fakeHttp([false]);
     http.get.mockImplementationOnce(never);
-    await expect(connectGoogleSheets(http, { requestTimeoutMs: 10 })).rejects.toThrow(
-      "Google Sheets didn't respond in time",
-    );
+    const err = (await connectGoogleSheets(http, { requestTimeoutMs: 10 }).catch((e: unknown) => e)) as Error;
+    expect(err.message).toBe("Google Sheets didn't respond in time — please try again.");
+    expect(err.cause).toEqual({ step: "authorize", timeoutMs: 10 });
     expect(open).not.toHaveBeenCalled();
   });
 
@@ -443,6 +496,21 @@ describe("connectGoogleSheets", () => {
     first.abort();
     await expect(a).rejects.toMatchObject({ name: "AbortError" });
     await expect(b).resolves.toBeUndefined();
+  });
+});
+
+describe("isGoogleSheetsUrl", () => {
+  it.each([
+    ["https://docs.google.com/spreadsheets/d/s1", true],
+    ["https://evil.example/spreadsheets/d/s1", false],
+    ["https://docs.google.com.evil.example/x", false],
+    ["http://docs.google.com/x", false],
+    ["https://docs.google.com:8443/x", false],
+    ["https://u:p@docs.google.com/x", false],
+    ["javascript:alert(1)", false],
+    [undefined, false],
+  ])("%s → %s", (url, expected) => {
+    expect(isGoogleSheetsUrl(url)).toBe(expected);
   });
 });
 

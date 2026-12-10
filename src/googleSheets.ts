@@ -29,6 +29,14 @@ export interface GoogleSheetsStatus {
 export interface GoogleSheetsExportResult {
   spreadsheetId: string;
   spreadsheetUrl: string;
+  /** Whether the new sheet was opened in the given tab. If not, show `spreadsheetUrl` as a link. */
+  shownInTab: boolean;
+}
+
+/** What the export endpoint answers. */
+interface SheetResponse {
+  spreadsheetId: string;
+  spreadsheetUrl: string;
 }
 
 export interface ConnectGoogleSheetsOptions {
@@ -108,33 +116,32 @@ export function openGoogleSheetsTab(): Window | null {
   return tab;
 }
 
-// Tabs these helpers have sent somewhere. A navigation takes effect later, so
-// a tab's own URL can't tell whether it's about to show something.
-const usedTabs = new WeakSet<Window>();
-
-function navigate(tab: Window, url: string) {
-  usedTabs.add(tab);
-  tab.location.href = url;
+function parseUrl(raw: unknown): URL | null {
+  if (typeof raw !== "string") return null;
+  try {
+    return new URL(raw);
+  } catch {
+    return null;
+  }
 }
 
-/** Whether the helpers have used `tab` (for Google's consent screen or the new sheet). */
-export function isGoogleSheetsTabInUse(tab: Window): boolean {
-  return usedTabs.has(tab);
+function isOn(url: URL, host: string): boolean {
+  return url.protocol === "https:" && url.hostname === host && !url.port && !url.username && !url.password;
 }
 
 // The server is trusted, but a misconfigured one must not get a javascript:
 // URL or a look-alike page opened in a tab the user trusts.
-function checkUrl(raw: string, host: string, what: string): string {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new Error(`The server sent an invalid ${what}.`);
-  }
-  if (url.protocol !== "https:" || url.hostname !== host || url.port || url.username || url.password) {
-    throw new Error(`The server sent an unexpected ${what} (${url.protocol}//${url.host}).`);
-  }
+function checkUrl(raw: unknown, host: string, what: string): string {
+  const url = parseUrl(raw);
+  if (!url) throw new Error(`The server sent an invalid ${what}.`);
+  if (!isOn(url, host)) throw new Error(`The server sent an unexpected ${what} (${url.protocol}//${url.host}).`);
   return url.href;
+}
+
+/** Whether `url` is a Google Sheets address (https, docs.google.com, nothing odd). */
+export function isGoogleSheetsUrl(url: unknown): boolean {
+  const parsed = parseUrl(url);
+  return !!parsed && isOn(parsed, SHEETS_HOST);
 }
 
 const utf8 = new TextEncoder();
@@ -152,11 +159,12 @@ function checkPayload({ title, headers, rows }: ExportPayload): ExportPayload {
     throw new Error(`Too many columns for Google Sheets (${n(columns)}, max ${n(L.maxColumns)}).`);
   }
   // A UTF-8 character is at most 3 bytes per UTF-16 unit, so only long cells
-  // need encoding; meanwhile sum an upper bound for the body size.
-  let bound = title.length * 3;
+  // need encoding. Meanwhile sum an upper bound for the body size: in JSON a
+  // unit takes at most 6 bytes (a control character becomes \u00XX).
+  let bound = title.length * 6;
   const tooLong = (cells: string[]) =>
     cells.some((c) => {
-      bound += c.length * 3 + 8;
+      bound += c.length * 6 + 8;
       return c.length * 3 > L.maxCellLength && utf8.encode(c).length > L.maxCellLength;
     });
   if (tooLong(headers) || rows.some(tooLong)) {
@@ -212,13 +220,24 @@ function race<T>(p: Promise<T>, signal?: AbortSignal, deadline?: number): Promis
   });
 }
 
-/** A request that gives up after `ms` (and on abort). */
-async function request<T>(p: Promise<T>, signal: AbortSignal | undefined, ms: number): Promise<T> {
+type Step = "authorize" | "status" | "export";
+
+/** A request that gives up after `ms` (and on abort). The error's cause names the step. */
+async function request<T>(step: Step, p: Promise<T>, signal: AbortSignal | undefined, ms: number): Promise<T> {
   try {
     return await race(p, signal, Date.now() + ms);
   } catch (e) {
-    if (e instanceof DeadlineError) throw new Error("Google Sheets didn't respond in time — please try again.");
-    throw e;
+    if (!(e instanceof DeadlineError)) throw e;
+    const cause = { step, timeoutMs: ms };
+    // The request can't be cancelled, so the server may still create the
+    // sheet: a blind retry would make a second one.
+    if (step === "export") {
+      throw new Error(
+        "Google Sheets is taking too long. The spreadsheet may still appear in your Google Drive — check there before trying again.",
+        { cause },
+      );
+    }
+    throw new Error("Google Sheets didn't respond in time — please try again.", { cause });
   }
 }
 
@@ -234,29 +253,35 @@ let inflight: Promise<void> | null = null;
  * Runs Google's consent screen in a tab and resolves once the credential
  * appears in the vault. Rejects if the tab closes and no credential arrives
  * within the grace period, if the status check keeps failing, on timeout, or
- * on abort. A `tab` passed in is left open on success (exportToGoogleSheets
- * shows the sheet in it); a tab opened here is closed.
+ * on abort. A tab opened here is closed either way. A `tab` passed in is
+ * closed on failure; on success it's left open on about:blank (so
+ * exportToGoogleSheets can show the sheet in it) and the caller owns it.
  *
  * A call made while another is still connecting waits for that one instead:
- * its own `tab` stays as it is meanwhile, and its timing options don't apply.
+ * its own `tab` stays blank meanwhile, and its timing options don't apply.
  */
 export async function connectGoogleSheets(http: HttpClient, options: ConnectGoogleSheetsOptions = {}): Promise<void> {
-  while (inflight) {
-    try {
-      return await race(inflight, options.signal);
-    } catch (e) {
-      // The other flow was aborted by its own caller, not by us: look again
-      // (another joiner may have started one already), else run ours.
-      if (!isAbortError(e) || options.signal?.aborted) throw e;
+  try {
+    while (inflight) {
+      try {
+        return await race(inflight, options.signal);
+      } catch (e) {
+        // The other flow was aborted by its own caller, not by us: look again
+        // (another joiner may have started one already), else run ours.
+        if (!isAbortError(e) || options.signal?.aborted) throw e;
+      }
     }
+    const run = runConnect(http, options);
+    inflight = run;
+    const clear = () => {
+      if (inflight === run) inflight = null;
+    };
+    run.then(clear, clear);
+    return await run;
+  } catch (e) {
+    options.tab?.close();
+    throw e;
   }
-  const run = runConnect(http, options);
-  inflight = run;
-  const clear = () => {
-    if (inflight === run) inflight = null;
-  };
-  run.then(clear, clear);
-  return run;
 }
 
 async function runConnect(
@@ -271,16 +296,17 @@ async function runConnect(
   }: ConnectGoogleSheetsOptions,
 ): Promise<void> {
   const res = await request(
+    "authorize",
     http.get<AuthorizeResponse>("/orcaagents/googlesheets/oauth2/authorize"),
     signal,
     requestTimeoutMs,
   );
-  const url = checkUrl(res.authorizationUrl, AUTH_HOST, "sign-in address");
+  const url = checkUrl(res?.authorizationUrl, AUTH_HOST, "sign-in address");
 
   const tab = given ?? openGoogleSheetsTab();
   if (!tab) throw new Error("Popup blocked — allow popups for this site to connect Google Sheets.");
   if (tab.closed) throw new Error("Google Sheets connection cancelled.");
-  navigate(tab, url);
+  tab.location.href = url;
 
   const deadline = Date.now() + timeoutMs;
   const timedOut = (cause: unknown) => new Error("Google Sheets connection timed out.", { cause });
@@ -330,8 +356,8 @@ async function runConnect(
 /**
  * Connects if needed, creates the spreadsheet, and — when given a `tab` —
  * shows it there. On failure that tab is closed. If the tab is gone by the
- * time the sheet exists (or none was given), nothing opens it: show the
- * returned `spreadsheetUrl` as a link instead (ExportMenu does).
+ * time the sheet exists (or none was given), nothing opens it: the result
+ * has `shownInTab: false`, so show `spreadsheetUrl` as a link (ExportMenu does).
  */
 export async function exportToGoogleSheets(
   http: HttpClient,
@@ -341,16 +367,18 @@ export async function exportToGoogleSheets(
   const { tab, signal, requestTimeoutMs = REQUEST_TIMEOUT_MS } = options;
   try {
     const body = checkPayload(payload);
-    const status = await request(fetchGoogleSheetsStatus(http), signal, requestTimeoutMs);
+    const status = await request("status", fetchGoogleSheetsStatus(http), signal, requestTimeoutMs);
     if (!status.connected) await connectGoogleSheets(http, options);
     const res = await request(
-      http.post<GoogleSheetsExportResult>("/orcaagents/googlesheets/export", body),
+      "export",
+      http.post<SheetResponse>("/orcaagents/googlesheets/export", body),
       signal,
       requestTimeoutMs,
     );
-    const sheetUrl = checkUrl(res.spreadsheetUrl, SHEETS_HOST, "spreadsheet address");
-    if (tab && !tab.closed) navigate(tab, sheetUrl);
-    return { ...res, spreadsheetUrl: sheetUrl };
+    const spreadsheetUrl = checkUrl(res?.spreadsheetUrl, SHEETS_HOST, "spreadsheet address");
+    const shownInTab = !!tab && !tab.closed;
+    if (shownInTab) tab.location.href = spreadsheetUrl;
+    return { spreadsheetId: res.spreadsheetId, spreadsheetUrl, shownInTab };
   } catch (e) {
     tab?.close();
     throw e;

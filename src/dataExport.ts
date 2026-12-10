@@ -13,7 +13,6 @@ export {
   exportPdf,
   PDF_MAX_ROWS,
   preloadPdfLib,
-  resolveRows,
   sanitizeFilename,
   toCsv,
   toJson,
@@ -26,7 +25,7 @@ export {
   fetchGoogleSheetsStatus,
   GOOGLE_SHEETS_LIMITS,
   isAbortError,
-  isGoogleSheetsTabInUse,
+  isGoogleSheetsUrl,
   openGoogleSheetsTab,
 } from "./googleSheets";
 export type { ConnectGoogleSheetsOptions, GoogleSheetsExportResult, GoogleSheetsStatus } from "./googleSheets";

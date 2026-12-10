@@ -1,13 +1,29 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
-import { exportPdf, PDF_MAX_ROWS, sanitizeFilename, toCsv, toJson } from "./exportFormats";
+import { exportPdf, PDF_MAX_ROWS, preloadPdfLib, sanitizeFilename, toCsv, toJson } from "./exportFormats";
 
-// Records whether anything loaded jsPDF.
-const jspdf = vi.hoisted(() => ({ loaded: false }));
+// jsPDF stand-in. `failures` makes that many loads of jspdf-autotable fail,
+// like a chunk that couldn't be fetched; `loaded` records any load of jsPDF.
+const jspdf = vi.hoisted(() => ({ loaded: false, failures: 0, saved: [] as string[] }));
 vi.mock("jspdf", () => {
   jspdf.loaded = true;
-  return { jsPDF: class {} };
+  return {
+    jsPDF: class {
+      setFontSize() {}
+      text() {}
+      save(name: string) {
+        jspdf.saved.push(name);
+      }
+    },
+  };
+});
+vi.mock("jspdf-autotable", async () => {
+  if (jspdf.failures > 0) {
+    jspdf.failures--;
+    throw new Error("Failed to fetch dynamically imported module");
+  }
+  return { autoTable: () => undefined };
 });
 
 describe("toCsv", () => {
@@ -114,5 +130,12 @@ describe("exportPdf", () => {
       "Too many rows for a PDF (5,001, max 5,000). Export as CSV instead.",
     );
     expect(jspdf.loaded).toBe(false);
+  });
+
+  it("retries loading jsPDF after a failed load", async () => {
+    jspdf.failures = 1;
+    await expect(preloadPdfLib()).resolves.toBeUndefined();
+    await exportPdf({ title: "T", headers: ["a"], rows: [["1"]] });
+    expect(jspdf.saved).toEqual(["T.pdf"]);
   });
 });
