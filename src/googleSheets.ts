@@ -161,7 +161,8 @@ function checkPayload({ title, headers, rows }: ExportPayload): ExportPayload {
   // A UTF-8 character is at most 3 bytes per UTF-16 unit, so only long cells
   // need encoding. Meanwhile sum an upper bound for the body size: in JSON a
   // unit takes at most 6 bytes (a control character becomes \u00XX).
-  let bound = title.length * 6;
+  // Plus brackets and commas: 3 per row, and the fixed keys around it all.
+  let bound = title.length * 6 + rows.length * 3 + 64;
   const tooLong = (cells: string[]) =>
     cells.some((c) => {
       bound += c.length * 6 + 8;

@@ -44,12 +44,22 @@ export interface ExportGoogleSheetsContext {
    * there. ExportMenu keeps it only if the handler resolves to
    * `{ shownInTab: true }` (as exportToGoogleSheets does when it showed the
    * sheet); otherwise, and when the export fails or is aborted, it's closed.
-   * A custom handler that shows something in the tab itself must say so the
-   * same way.
    */
   tab: Window | null;
   /** Aborted when the menu unmounts mid-export. */
   signal: AbortSignal;
+}
+
+/**
+ * What the Google Sheets handler resolves to — exportToGoogleSheets's result
+ * fits. Return it rather than dropping it: without `shownInTab: true` the
+ * tab is closed, and without `spreadsheetUrl` no link can be shown instead.
+ */
+export interface ExportGoogleSheetsResult {
+  /** Whether the new sheet is showing in `context.tab`. */
+  shownInTab: boolean;
+  /** Linked to when the sheet isn't showing in the tab. */
+  spreadsheetUrl?: string;
 }
 
 export interface ExportMenuProps {
@@ -65,7 +75,10 @@ export interface ExportMenuProps {
    * the sheet isn't showing in the tab, ExportMenu shows an "Open in Google
    * Sheets" link.
    */
-  onExportGoogleSheets?: (payload: ExportPayload, context: ExportGoogleSheetsContext) => Promise<unknown>;
+  onExportGoogleSheets?: (
+    payload: ExportPayload,
+    context: ExportGoogleSheetsContext,
+  ) => Promise<ExportGoogleSheetsResult | null>;
   /**
    * Called with the original error when an export fails. When set, the host
    * owns showing it (e.g. in a toast) and the menu doesn't show it inline.
@@ -207,13 +220,10 @@ const ERROR_STYLE: CSSProperties = { fontSize: 12, lineHeight: "16px", color: LI
 const NOTICE_STYLE: CSSProperties = { fontSize: 12, lineHeight: "16px" };
 const ICON_STYLE: CSSProperties = { display: "inline-flex", alignItems: "center" };
 
-/** What the Sheets handler resolved to, as far as ExportMenu cares. */
-function sheetResult(result: unknown): { url: string | null; shownInTab: boolean } {
-  const r = (result ?? {}) as { spreadsheetUrl?: unknown; shownInTab?: unknown };
-  return {
-    url: isGoogleSheetsUrl(r.spreadsheetUrl) ? (r.spreadsheetUrl as string) : null,
-    shownInTab: r.shownInTab === true,
-  };
+/** The handler's result, checked: plain JS callers can still return anything. */
+function sheetResult(result: ExportGoogleSheetsResult | null | undefined): { url: string | null; shownInTab: boolean } {
+  const url = result?.spreadsheetUrl;
+  return { url: isGoogleSheetsUrl(url) ? (url as string) : null, shownInTab: result?.shownInTab === true };
 }
 
 export function ExportMenu({

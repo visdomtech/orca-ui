@@ -799,6 +799,7 @@ export function ExportMenuStory() {
             onExportGoogleSheets={async (p) => {
               await new Promise((r) => setTimeout(r, 1200));
               setSheets(`${p.rows.length} rows sent`);
+              return { shownInTab: false };
             }}
           />
           <Typography variant="caption">Sheets: {sheets}</Typography>

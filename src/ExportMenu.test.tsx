@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
-import { ExportMenu, type ExportGoogleSheetsContext, type ExportPayload } from "./ExportMenu";
+import { ExportMenu, type ExportMenuProps } from "./ExportMenu";
 import { preloadPdfLib } from "./exportFormats";
 import { connectGoogleSheets, exportToGoogleSheets } from "./googleSheets";
 import type { HttpClient } from "./httpClient";
@@ -150,7 +150,7 @@ async function reopenAfterPick() {
   expect(menuIsOpen()).toBe(true);
 }
 
-type SheetsHandler = (p: ExportPayload, c: ExportGoogleSheetsContext) => Promise<unknown>;
+type SheetsHandler = NonNullable<ExportMenuProps["onExportGoogleSheets"]>;
 
 describe("ExportMenu", () => {
   it("shows CSV, JSON and PDF, and hides Google Sheets without a handler", () => {
@@ -161,7 +161,7 @@ describe("ExportMenu", () => {
 
   it("adds Google Sheets when a handler is wired, and honours `formats`", () => {
     const { rerender } = render(
-      <ExportMenu title="T" headers={HEADERS} rows={ROWS} onExportGoogleSheets={async () => undefined} />,
+      <ExportMenu title="T" headers={HEADERS} rows={ROWS} onExportGoogleSheets={async () => null} />,
     );
     openMenu();
     expect(screen.getByRole("menuitem", { name: "Google Sheets" })).toBeTruthy();
@@ -171,7 +171,7 @@ describe("ExportMenu", () => {
         headers={HEADERS}
         rows={ROWS}
         formats={["pdf", "gsheet", "pdf"]}
-        onExportGoogleSheets={async () => undefined}
+        onExportGoogleSheets={async () => null}
       />,
     );
     expect(itemLabels()).toEqual(["PDF", "Google Sheets"]);
@@ -305,7 +305,7 @@ describe("ExportMenu", () => {
 
   it("blocks the trigger and shows the busy label until the export settles", async () => {
     let finish!: () => void;
-    const onExportGoogleSheets = vi.fn<SheetsHandler>(() => new Promise<void>((r) => (finish = r)));
+    const onExportGoogleSheets = vi.fn<SheetsHandler>(() => new Promise<null>((r) => (finish = () => r(null))));
     render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} onExportGoogleSheets={onExportGoogleSheets} />);
     openMenu();
     pick("Google Sheets");
@@ -325,7 +325,7 @@ describe("ExportMenu Google Sheets", () => {
   it("opens a tab on the click, before rows resolve, and hands it to the handler", async () => {
     let releaseRows!: (rows: string[][]) => void;
     const rows = () => new Promise<string[][]>((r) => (releaseRows = r));
-    const onExportGoogleSheets = vi.fn<SheetsHandler>(async () => undefined);
+    const onExportGoogleSheets = vi.fn<SheetsHandler>(async () => null);
     render(<ExportMenu title="T" headers={HEADERS} rows={rows} onExportGoogleSheets={onExportGoogleSheets} />);
     openMenu();
     pick("Google Sheets");
@@ -382,6 +382,16 @@ describe("ExportMenu Google Sheets", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("won't take a handler that drops exportToGoogleSheets's result", () => {
+    const http = connectedHttp();
+    // @ts-expect-error -- the result says whether to keep the tab; dropping it would close the sheet.
+    const dropsResult: SheetsHandler = async (payload, context) => {
+      await exportToGoogleSheets(http, payload, context);
+    };
+    const keepsResult: SheetsHandler = (payload, context) => exportToGoogleSheets(http, payload, context);
+    expect([dropsResult, keepsResult]).toHaveLength(2);
+  });
+
   it("closes a tab used only for sign-in and links to the sheet the handler made", async () => {
     let checks = 0; // not connected on the first status check, connected after
     const http: HttpClient = {
@@ -400,7 +410,7 @@ describe("ExportMenu Google Sheets", () => {
         rows={ROWS}
         onExportGoogleSheets={async (_p, context) => {
           await connectGoogleSheets(http, { ...context, pollMs: 1 });
-          return SHEET; // uploaded some other way; nothing shown in the tab
+          return { ...SHEET, shownInTab: false }; // uploaded some other way
         }}
       />,
     );
@@ -420,7 +430,7 @@ describe("ExportMenu Google Sheets", () => {
         title="T"
         headers={HEADERS}
         rows={ROWS}
-        onExportGoogleSheets={async () => ({ spreadsheetUrl: "https://evil.example/spreadsheets/d/s1" })}
+        onExportGoogleSheets={async () => ({ shownInTab: false, spreadsheetUrl: "https://evil.example/spreadsheets/d/s1" })}
       />,
     );
     openMenu();
@@ -437,7 +447,7 @@ describe("ExportMenu Google Sheets", () => {
         rows={ROWS}
         onExportGoogleSheets={async (_p, context) => {
           context.tab?.close();
-          return SHEET;
+          return { ...SHEET, shownInTab: false };
         }}
       />,
     );
@@ -454,7 +464,7 @@ describe("ExportMenu Google Sheets", () => {
         title="T"
         headers={HEADERS}
         rows={ROWS}
-        onExportGoogleSheets={async () => ({ spreadsheetUrl: "javascript:alert(1)" })}
+        onExportGoogleSheets={async () => ({ shownInTab: false, spreadsheetUrl: "javascript:alert(1)" })}
       />,
     );
     openMenu();
@@ -464,7 +474,7 @@ describe("ExportMenu Google Sheets", () => {
   });
 
   it("closes the tab if the handler never used it", async () => {
-    render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} onExportGoogleSheets={async () => undefined} />);
+    render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} onExportGoogleSheets={async () => null} />);
     openMenu();
     pick("Google Sheets");
     await waitFor(() => expect(tab.close).toHaveBeenCalled());
@@ -516,7 +526,7 @@ describe("ExportMenu Google Sheets", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     let releaseRows!: (rows: string[][]) => void;
     const rows = () => new Promise<string[][]>((r) => (releaseRows = r));
-    const onExportGoogleSheets = vi.fn<SheetsHandler>(async () => undefined);
+    const onExportGoogleSheets = vi.fn<SheetsHandler>(async () => null);
     const { unmount } = render(
       <ExportMenu title="T" headers={HEADERS} rows={rows} onExportGoogleSheets={onExportGoogleSheets} />,
     );

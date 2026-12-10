@@ -15,6 +15,8 @@ describe("exportErrorMessage", () => {
     ["a chunk that couldn't load", new Error("Loading chunk 42 failed."), GENERIC],
     ["a clear message", new Error("Google Sheets connection cancelled."), "Google Sheets connection cancelled."],
     ["Safari's network failure", new TypeError("Load failed"), GENERIC],
+    ["WebKit's abort", new DOMException("Fetch is aborted", "AbortError"), GENERIC],
+    ["a timeout", new DOMException("The operation timed out.", "TimeoutError"), GENERIC],
     ["an aborted operation", new DOMException("The operation was aborted.", "AbortError"), GENERIC],
     [
       "a server reason mentioning an upload",

@@ -4,7 +4,7 @@
 // apps that don't, never pull them in.
 
 export { ExportMenu } from "./ExportMenu";
-export type { ExportGoogleSheetsContext, ExportMenuProps } from "./ExportMenu";
+export type { ExportGoogleSheetsContext, ExportGoogleSheetsResult, ExportMenuProps } from "./ExportMenu";
 export { exportErrorMessage } from "./exportErrors";
 export {
   EXPORT_FORMAT_LABELS,
