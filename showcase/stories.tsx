@@ -43,7 +43,6 @@ import {
   KpiRow,
   KpiTile,
   LeftRailWorkspace,
-  ExportMenu,
   MeatballMenu,
   Menu,
   MeterBar,
@@ -92,6 +91,7 @@ import {
   type WizardStep,
   type WizardValidationState,
 } from "@orca-ui";
+import { ExportMenu } from "@orca-ui/export-menu";
 import { OrgChart, type OrgChartNodeInput } from "@orca-ui/org-chart";
 
 import { StoryPanel, Variant } from "./StoryPanel";
@@ -785,12 +785,12 @@ export function ExportMenuStory() {
   return (
     <StoryPanel
       title="ExportMenu"
-      description="Export ▾ dropdown: CSV, JSON and PDF are built in the browser; Google Sheets appears when onExportGoogleSheets is wired (pair it with exportToGoogleSheets(httpClient, payload))."
+      description="Export ▾ dropdown from @doublefin/orca-ui/export-menu (install jspdf + jspdf-autotable). CSV, JSON and PDF are built in the browser; Google Sheets appears when onExportGoogleSheets is wired — pass its tab to exportToGoogleSheets(http, payload, { target: tab, signal })."
     >
       <Variant label="Default (CSV, JSON, PDF)">
         <ExportMenu title="Review completion" headers={EXPORT_HEADERS} rows={EXPORT_ROWS} />
       </Variant>
-      <Variant label="With a Google Sheets handler (simulated)">
+      <Variant label="With a Google Sheets handler (simulated: opens a placeholder tab, then closes it)">
         <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
           <ExportMenu
             title="Review completion"

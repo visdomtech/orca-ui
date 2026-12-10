@@ -11,9 +11,10 @@ export default defineConfig({
   server: { port: 5178, open: false },
   resolve: {
     alias: {
-      // Order matters: more specific subpath first so "@orca-ui" doesn't
-      // shadow "@orca-ui/org-chart".
+      // Order matters: more specific subpaths first so "@orca-ui" doesn't
+      // shadow "@orca-ui/org-chart" or "@orca-ui/export-menu".
       "@orca-ui/org-chart": fileURLToPath(new URL("../src/OrgChart.tsx", import.meta.url)),
+      "@orca-ui/export-menu": fileURLToPath(new URL("../src/dataExport.ts", import.meta.url)),
       "@orca-ui": fileURLToPath(new URL("../src", import.meta.url)),
     },
   },
