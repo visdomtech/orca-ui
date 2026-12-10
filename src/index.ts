@@ -84,16 +84,8 @@ export { Tooltip } from "./Tooltip";
 export type { TooltipProps, TooltipPlacement } from "./Tooltip";
 export { Menu, MeatballMenu } from "./Menu";
 export type { MenuProps, MeatballMenuProps, MenuItem, MenuAction, MenuAlign } from "./Menu";
-export { ExportMenu } from "./ExportMenu";
-export { sanitizeFilename, toCsv } from "./exportFormats";
-export type { ExportMenuProps, ExportFormat, ExportPayload } from "./ExportMenu";
-export {
-  connectGoogleSheets,
-  disconnectGoogleSheets,
-  exportToGoogleSheets,
-  fetchGoogleSheetsStatus,
-} from "./googleSheets";
-export type { ConnectGoogleSheetsOptions, GoogleSheetsExportResult, GoogleSheetsStatus } from "./googleSheets";
+// ExportMenu and the Google Sheets helpers live in "@doublefin/orca-ui/export-menu"
+// (src/dataExport.ts), so jsPDF stays an optional peer dependency.
 
 // Bucket 2 — Layout shells
 export { TwoPane } from "./TwoPane";
