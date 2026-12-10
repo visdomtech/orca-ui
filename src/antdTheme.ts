@@ -47,6 +47,14 @@ export const orcaAntdLightTheme: ThemeConfig = {
       fontWeight: 500,
       primaryShadow: "none",
       defaultShadow: "none",
+      // antd's small button keeps 14px text in a 24px box with 7px sides,
+      // which looks cramped. Scale it down as a whole instead: 12px text,
+      // 26px tall, 10px sides (9 + the 1px border), rounder corners.
+      // Button-only tokens, so small inputs and selects keep their size.
+      contentFontSizeSM: 12,
+      controlHeightSM: 26,
+      paddingInlineSM: 9,
+      borderRadiusSM: 5,
     },
     Table: {
       headerBg: LIGHT_SURFACE.canvas,
