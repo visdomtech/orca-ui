@@ -1,6 +1,6 @@
-// Reusable "Export ▾" dropdown. Pure presentation + client-side generators
-// for CSV / JSON / PDF; server-side formats (Google Sheets) are plugged in via
-// an optional handler prop (see `exportToGoogleSheets` in ./googleSheets).
+// Reusable "Export ▾" dropdown. CSV / JSON / PDF are built in the browser;
+// Google Sheets is plugged in via `onExportGoogleSheets` (pair it with
+// `exportToGoogleSheets` from ./googleSheets).
 //
 // Data access:
 //   • `rows` may be a plain array (eager) or a function returning either rows
@@ -8,26 +8,44 @@
 //     until the user actually picks a format.
 //
 // Which items appear:
-//   • `formats` prop overrides the default order.
+//   • `formats` prop overrides the default order (duplicates are dropped).
 //   • If omitted: csv, json, pdf, and gsheet when `onExportGoogleSheets` is set.
 //   • gsheet is silently dropped when the handler isn't wired.
 //
-// Styling is inline rather than Tailwind: inside Orca the host's unlayered CSS
-// beats Tailwind utilities, and inline styles render the same in every app.
+// Built on orca-ui's Menu (antd Dropdown) and Button, so it follows the app's
+// antd theme and gets the dropdown's portal, focus and keyboard handling.
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from "react";
 
+import { Button } from "./Button";
+import { exportErrorMessage } from "./exportErrors";
 import {
   exportCsv,
   exportJson,
   exportPdf,
+  loadPdfLib,
   resolveRows,
   type ExportFormat,
   type ExportPayload,
   type ExportRows,
 } from "./exportFormats";
+import { isAbortError, openGoogleSheetsWindow } from "./googleSheets";
+import { Menu, type MenuAlign } from "./Menu";
+import { LIGHT_TONES } from "./palette";
 
 export type { ExportFormat, ExportPayload, ExportRows };
+
+/** What ExportMenu hands the Google Sheets handler besides the payload. */
+export interface ExportGoogleSheetsContext {
+  /**
+   * A blank tab opened on the click (null if the browser blocked it). Pass it
+   * to exportToGoogleSheets as `target`: consent and the new sheet show there.
+   * If the handler leaves it blank, ExportMenu closes it afterwards.
+   */
+  tab: Window | null;
+  /** Aborted when the menu unmounts mid-export. */
+  signal: AbortSignal;
+}
 
 export interface ExportMenuProps {
   title: string;
@@ -36,16 +54,19 @@ export interface ExportMenuProps {
   /** Which formats to show. Defaults to [csv, json, pdf, gsheet-if-wired]. */
   formats?: ExportFormat[];
   /** Server-side Google Sheets exporter. Omit to hide the Sheets option. */
-  onExportGoogleSheets?: (payload: ExportPayload) => Promise<void>;
+  onExportGoogleSheets?: (payload: ExportPayload, context: ExportGoogleSheetsContext) => Promise<unknown>;
   /**
-   * Called when an export fails. When set, the host owns showing the error
-   * (e.g. in a toast) and the menu doesn't show it inline. Failures are also
-   * logged with console.error either way.
+   * Called with the original error when an export fails. When set, the host
+   * owns showing it (e.g. in a toast) and the menu doesn't show it inline.
+   * Failures are also logged with console.error either way.
    */
   onError?: (error: unknown, format: ExportFormat) => void;
   /** Trigger-button label. Default "Export". */
   label?: string;
+  /** Which edge of the button the menu lines up with. Default "end". */
+  align?: MenuAlign;
   className?: string;
+  style?: CSSProperties;
   disabled?: boolean;
 }
 
@@ -93,25 +114,6 @@ function ChevronIcon() {
   );
 }
 
-// Spins with SVG's own animation, so it needs no keyframes stylesheet.
-function Spinner() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
-      <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
-        <animateTransform
-          attributeName="transform"
-          type="rotate"
-          from="0 12 12"
-          to="360 12 12"
-          dur="1s"
-          repeatCount="indefinite"
-        />
-      </path>
-    </svg>
-  );
-}
-
 // A table/grid glyph — the universal "spreadsheet-ish" mark.
 function CsvIcon() {
   return (
@@ -154,8 +156,7 @@ function JsonIcon() {
   );
 }
 
-// Dog-eared document, with a subtle "PDF" wordmark would be heavier than it's
-// worth at 18px — the shape alone reads as "file".
+// Dog-eared document; the shape alone reads as "file" at 18px.
 function PdfIcon() {
   return (
     <svg
@@ -197,69 +198,19 @@ const FORMAT_ICONS: Record<ExportFormat, () => ReactElement> = {
   gsheet: GoogleSheetsIcon,
 };
 
-// --- Styles
+const ROOT_STYLE: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 12 };
+const ERROR_STYLE: CSSProperties = { fontSize: 12, lineHeight: "16px", color: LIGHT_TONES.danger.fg };
+const ICON_STYLE: CSSProperties = { display: "inline-flex", alignItems: "center" };
 
-const S = {
-  root: { position: "relative", display: "inline-block" },
-  row: { display: "flex", alignItems: "center", gap: 12 },
-  error: { fontSize: 12, lineHeight: "16px", color: "#E74C3C" },
-  trigger: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 8,
-    borderRadius: 8,
-    border: "1px solid #E2E6EE",
-    background: "#fff",
-    padding: "8px 14px",
-    font: "inherit",
-    fontSize: 14,
-    lineHeight: "20px",
-    fontWeight: 600,
-    color: "#1B2A4A",
-    boxShadow: "0 1px 2px 0 rgb(0 0 0 / 0.05)",
-    cursor: "pointer",
-    transition: "background-color 150ms, border-color 150ms",
-  },
-  triggerHover: { background: "#F5F6FA", borderColor: "#C7D2E1" },
-  triggerDisabled: { cursor: "not-allowed", opacity: 0.6 },
-  triggerIcon: { display: "flex", alignItems: "center", color: "#5B6478" },
-  chevron: { display: "flex", alignItems: "center", color: "#9AA7BD" },
-  menu: {
-    position: "absolute",
-    right: 0,
-    top: "100%",
-    zIndex: 40,
-    marginTop: 8,
-    width: 224,
-    overflow: "hidden",
-    borderRadius: 12,
-    border: "1px solid #E2E6EE",
-    background: "#fff",
-    padding: 4,
-    boxShadow:
-      "0 0 0 1px rgb(0 0 0 / 0.05), 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)",
-  },
-  item: {
-    display: "flex",
-    width: "100%",
-    alignItems: "center",
-    gap: 12,
-    borderRadius: 8,
-    border: "none",
-    background: "transparent",
-    padding: "8px 12px",
-    textAlign: "left",
-    font: "inherit",
-    fontSize: 14,
-    lineHeight: "20px",
-    color: "#1B2A4A",
-    cursor: "pointer",
-    transition: "background-color 150ms",
-  },
-  itemHover: { background: "#F5F6FA" },
-  itemIcon: { display: "flex", width: 20, height: 20, alignItems: "center", justifyContent: "center", color: "#5B6478" },
-  itemLabel: { fontWeight: 500 },
-} satisfies Record<string, CSSProperties>;
+/** Closes a tab the handler never navigated away from about:blank. */
+function closeIfBlank(tab: Window | null) {
+  if (!tab || tab.closed) return;
+  try {
+    if (tab.location.href === "about:blank") tab.close();
+  } catch {
+    // Cross-origin now, so the handler navigated it: leave it open.
+  }
+}
 
 export function ExportMenu({
   title,
@@ -269,46 +220,29 @@ export function ExportMenu({
   onExportGoogleSheets,
   onError,
   label = "Export",
+  align = "end",
   className,
+  style,
   disabled,
 }: ExportMenuProps) {
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<ExportFormat | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [hoverTrigger, setHoverTrigger] = useState(false);
-  const [hoverItem, setHoverItem] = useState<ExportFormat | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const controller = useRef<AbortController | null>(null);
 
-  // Available items: honor `formats` prop; drop gsheet when there's no handler.
+  // Abort a running export (e.g. Google consent polling) when the menu goes away.
+  useEffect(() => () => controller.current?.abort(), []);
+
   const defaults: ExportFormat[] = ["csv", "json", "pdf"];
   if (onExportGoogleSheets) defaults.push("gsheet");
-  const items = (formats ?? defaults).filter((f) => f !== "gsheet" || !!onExportGoogleSheets);
+  const items = [...new Set(formats ?? defaults)].filter((f) => f !== "gsheet" || !!onExportGoogleSheets);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  const run = async (format: ExportFormat) => {
-    setOpen(false);
+  const runExport = async (format: ExportFormat, tab: Window | null) => {
+    const ctl = new AbortController();
+    controller.current = ctl;
     setBusy(format);
     setError(null);
     try {
-      const resolvedRows = await resolveRows(rows);
-      const payload: ExportPayload = { title, headers, rows: resolvedRows };
+      const payload: ExportPayload = { title, headers, rows: await resolveRows(rows) };
       switch (format) {
         case "csv":
           await exportCsv(payload);
@@ -320,80 +254,86 @@ export function ExportMenu({
           await exportPdf(payload);
           break;
         case "gsheet":
-          if (!onExportGoogleSheets) {
-            throw new Error("Google Sheets handler not provided");
-          }
-          await onExportGoogleSheets(payload);
+          await onExportGoogleSheets?.(payload, { tab, signal: ctl.signal });
+          closeIfBlank(tab);
           break;
       }
     } catch (e) {
+      tab?.close();
+      if (isAbortError(e)) return;
       console.error("ExportMenu export failed", { format, error: e });
-      if (onError) onError(e, format);
-      else setError(e instanceof Error ? e.message : "Export failed");
+      if (onError) {
+        try {
+          onError(e, format);
+        } catch (callbackError) {
+          console.error("ExportMenu onError threw", callbackError);
+        }
+      } else {
+        setError(exportErrorMessage(e, format));
+      }
     } finally {
+      if (controller.current === ctl) controller.current = null;
       setBusy(null);
     }
   };
 
-  const triggerDisabled = disabled || !!busy;
-  const triggerStyle: CSSProperties = {
-    ...S.trigger,
-    ...(hoverTrigger && !triggerDisabled ? S.triggerHover : null),
-    ...(triggerDisabled ? S.triggerDisabled : null),
+  // Runs inside the menu item's click: the Sheets tab must open here, before
+  // any await, or the browser blocks it.
+  const pick = (id: string) => {
+    const format = id as ExportFormat;
+    void runExport(format, format === "gsheet" ? openGoogleSheetsWindow() : null);
   };
 
+  const cannotExport = !!disabled || items.length === 0;
+
   return (
-    <div ref={menuRef} className={className} style={S.root}>
-      <div style={S.row}>
-        {error ? (
-          <span role="alert" style={S.error}>
-            {error}
-          </span>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => {
-            if (busy) return;
-            if (!open) setError(null);
-            setOpen(!open);
-          }}
-          onMouseEnter={() => setHoverTrigger(true)}
-          onMouseLeave={() => setHoverTrigger(false)}
-          disabled={triggerDisabled}
-          style={triggerStyle}
-          aria-haspopup="menu"
-          aria-expanded={open}
-        >
-          <span style={S.triggerIcon}>{busy ? <Spinner /> : <DownloadIcon />}</span>
-          <span>{busy ? BUSY_LABEL[busy] : label}</span>
-          <span style={S.chevron}>
-            <ChevronIcon />
-          </span>
-        </button>
-      </div>
-      {open ? (
-        <div role="menu" style={S.menu}>
-          {items.map((f) => {
-            const Icon = FORMAT_ICONS[f];
-            return (
-              <button
-                key={f}
-                type="button"
-                role="menuitem"
-                onClick={() => run(f)}
-                onMouseEnter={() => setHoverItem(f)}
-                onMouseLeave={() => setHoverItem((h) => (h === f ? null : h))}
-                style={{ ...S.item, ...(hoverItem === f ? S.itemHover : null) }}
-              >
-                <span style={S.itemIcon}>
-                  <Icon />
-                </span>
-                <span style={S.itemLabel}>{FORMAT_LABELS[f]}</span>
-              </button>
-            );
-          })}
-        </div>
+    <div className={className} style={{ ...ROOT_STYLE, ...style }}>
+      {error ? (
+        <span role="alert" style={ERROR_STYLE}>
+          {error}
+        </span>
       ) : null}
+      <Menu
+        align={align}
+        disabled={cannotExport || !!busy}
+        onSelect={pick}
+        items={items.map((f) => {
+          const Icon = FORMAT_ICONS[f];
+          return {
+            id: f,
+            label: FORMAT_LABELS[f],
+            icon: (
+              <span style={ICON_STYLE}>
+                <Icon />
+              </span>
+            ),
+          };
+        })}
+        trigger={({ open }) => (
+          <Button
+            variant="secondary"
+            // While exporting the button stays focusable (so focus can come
+            // back to it from the menu) but can't be used: aria-disabled,
+            // a loading button ignores clicks, and the menu won't open.
+            disabled={cannotExport}
+            aria-disabled={busy ? true : undefined}
+            loading={!!busy}
+            leading={busy ? undefined : <DownloadIcon />}
+            trailing={<ChevronIcon />}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={() => {
+              // Opening: drop a stale error and start fetching jsPDF so it's
+              // ready by the time PDF is picked.
+              if (open) return;
+              setError(null);
+              if (items.includes("pdf")) loadPdfLib().catch(() => undefined);
+            }}
+          >
+            {busy ? BUSY_LABEL[busy] : label}
+          </Button>
+        )}
+      />
     </div>
   );
 }

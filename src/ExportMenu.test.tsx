@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
-import { ExportMenu, type ExportPayload } from "./ExportMenu";
+import { ExportMenu, type ExportGoogleSheetsContext, type ExportPayload } from "./ExportMenu";
+import { exportErrorMessage } from "./exportErrors";
+import { loadPdfLib } from "./exportFormats";
 
 // jsPDF stand-in. `fail` makes the dynamic import blow up, like a chunk that
 // can't be fetched.
@@ -16,7 +18,7 @@ const pdf = vi.hoisted(() => ({
 }));
 vi.mock("jspdf", () => ({
   get jsPDF() {
-    if (pdf.fail) throw new Error("chunk load failed");
+    if (pdf.fail) throw new Error("Failed to fetch dynamically imported module");
     return class {
       constructor(options: unknown) {
         pdf.options = options;
@@ -28,11 +30,46 @@ vi.mock("jspdf", () => ({
   },
 }));
 vi.mock("jspdf-autotable", () => ({ autoTable: (...args: unknown[]) => pdf.autoTable(...args) }));
+// Wraps loadPdfLib so a test can see the menu preload jsPDF.
+vi.mock("./exportFormats", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("./exportFormats")>();
+  return { ...mod, loadPdfLib: vi.fn(mod.loadPdfLib) };
+});
 
 const HEADERS = ["Manager", "Total"];
 const ROWS = [["Ann", "3"]];
 
+beforeAll(() => {
+  // antd's Dropdown measures itself with ResizeObserver, which jsdom lacks.
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+});
+
+function fakeTab() {
+  const tab = {
+    closed: false,
+    opener: {} as unknown,
+    location: { href: "about:blank" },
+    close: vi.fn(() => void (tab.closed = true)),
+  };
+  return tab;
+}
+
 let downloads: { name: string; blob: Blob }[];
+let tab: ReturnType<typeof fakeTab>;
 beforeEach(() => {
   Object.assign(pdf, { fail: false, options: undefined, text: vi.fn(), save: vi.fn(), autoTable: vi.fn() });
   downloads = [];
@@ -45,20 +82,37 @@ beforeEach(() => {
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
     downloads.push({ name: this.download, blob: last! });
   });
+  tab = fakeTab();
+  vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
 });
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
-const openMenu = () => fireEvent.click(screen.getByRole("button", { name: /export/i }));
+const trigger = () => screen.getByRole("button", { name: /export/i });
+const openMenu = () => fireEvent.click(trigger());
 const pick = (name: string) => fireEvent.click(screen.getByRole("menuitem", { name }));
+const itemLabels = () => screen.getAllByRole("menuitem").map((b) => b.textContent);
+// antd keeps a closing dropdown in the DOM (jsdom never ends its leave
+// animation), so ask the trigger instead.
+const menuIsOpen = () => trigger().getAttribute("aria-expanded") === "true";
+/** Waits until the trigger is back to an enabled "Export". */
+const waitIdle = () =>
+  waitFor(() => {
+    const button = trigger() as HTMLButtonElement;
+    expect(button.textContent).toBe("Export");
+    expect(button.disabled).toBe(false);
+    return button;
+  });
+
+type SheetsHandler = (p: ExportPayload, c: ExportGoogleSheetsContext) => Promise<unknown>;
 
 describe("ExportMenu", () => {
   it("shows CSV, JSON and PDF, and hides Google Sheets without a handler", () => {
     render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} />);
     openMenu();
-    expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["CSV", "JSON", "PDF"]);
+    expect(itemLabels()).toEqual(["CSV", "JSON", "PDF"]);
   });
 
   it("adds Google Sheets when a handler is wired, and honours `formats`", () => {
@@ -72,11 +126,22 @@ describe("ExportMenu", () => {
         title="T"
         headers={HEADERS}
         rows={ROWS}
-        formats={["pdf", "gsheet"]}
+        formats={["pdf", "gsheet", "pdf"]}
         onExportGoogleSheets={async () => undefined}
       />,
     );
-    expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["PDF", "Google Sheets"]);
+    expect(itemLabels()).toEqual(["PDF", "Google Sheets"]);
+  });
+
+  it("drops Google Sheets from explicit formats when no handler is wired", () => {
+    render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} formats={["gsheet", "csv"]} />);
+    openMenu();
+    expect(itemLabels()).toEqual(["CSV"]);
+  });
+
+  it("disables the trigger when there's nothing to export to", () => {
+    render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} formats={["gsheet"]} />);
+    expect((trigger() as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("resolves lazy rows only on pick, then downloads a UTF-8 CSV with a BOM", async () => {
@@ -90,6 +155,7 @@ describe("ExportMenu", () => {
     const bytes = new Uint8Array(await downloads[0].blob.arrayBuffer());
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(new TextDecoder().decode(bytes.slice(3))).toBe("Manager,Total\r\nAnn,3");
+    expect(window.open).not.toHaveBeenCalled();
   });
 
   it("downloads JSON as objects keyed by header", async () => {
@@ -107,58 +173,186 @@ describe("ExportMenu", () => {
     });
   });
 
-  it("passes the resolved payload to the Google Sheets handler", async () => {
-    const onExportGoogleSheets = vi.fn<(p: ExportPayload) => Promise<void>>(async () => undefined);
-    render(<ExportMenu title="T" headers={HEADERS} rows={() => ROWS} onExportGoogleSheets={onExportGoogleSheets} />);
-    openMenu();
-    pick("Google Sheets");
-    await waitFor(() => expect(onExportGoogleSheets).toHaveBeenCalledWith({ title: "T", headers: HEADERS, rows: ROWS }));
-  });
-
-  it("closes on Escape and on an outside click", () => {
+  it("closes when an item is picked", async () => {
     render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} />);
     openMenu();
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("menu")).toBeNull();
+    expect(menuIsOpen()).toBe(true);
+    pick("CSV");
+    await waitFor(() => expect(menuIsOpen()).toBe(false));
+  });
+
+  it("closes on Escape and on an outside click", async () => {
+    render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} />);
     openMenu();
+    fireEvent.keyDown(trigger(), { key: "Escape" });
+    await waitFor(() => expect(menuIsOpen()).toBe(false));
+    openMenu();
+    expect(menuIsOpen()).toBe(true);
     fireEvent.mouseDown(document.body);
-    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(document.body);
+    await waitFor(() => expect(menuIsOpen()).toBe(false));
+  });
+
+  // Arrow-key movement between items is antd's own (tested upstream); jsdom
+  // can't show it past the first item because antd checks layout.
+  it("works from the keyboard: focus moves in, arrows reach the items, Escape returns it", async () => {
+    render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} />);
+    trigger().focus();
+    openMenu();
+    // antd focuses the menu a few animation frames after it opens.
+    await waitFor(() => expect(document.activeElement?.closest('[role="menu"]')).toBeTruthy());
+    const items = screen.getAllByRole("menuitem");
+    const press = (key: string, keyCode: number) => fireEvent.keyDown(document.activeElement!, { key, keyCode });
+    press("ArrowDown", 40);
+    await waitFor(() => expect(items).toContain(document.activeElement));
+    press("Escape", 27);
+    await waitFor(() => expect(menuIsOpen()).toBe(false));
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it("puts focus back on the trigger after an item is chosen from the keyboard", async () => {
+    render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} />);
+    trigger().focus();
+    openMenu();
+    await waitFor(() => expect(document.activeElement?.closest('[role="menu"]')).toBeTruthy());
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown", keyCode: 40 });
+    await waitFor(() => expect(screen.getAllByRole("menuitem")).toContain(document.activeElement));
+    fireEvent.click(document.activeElement!);
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    expect(document.activeElement).toBe(trigger());
   });
 
   it("doesn't open when disabled", () => {
     render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} disabled />);
     openMenu();
-    expect(screen.queryByRole("menu")).toBeNull();
+    expect(menuIsOpen()).toBe(false);
+  });
+
+  it("closes an open menu when it becomes disabled", async () => {
+    const { rerender } = render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} />);
+    openMenu();
+    expect(menuIsOpen()).toBe(true);
+    rerender(<ExportMenu title="T" headers={HEADERS} rows={ROWS} disabled />);
+    await waitFor(() => expect(menuIsOpen()).toBe(false));
+    rerender(<ExportMenu title="T" headers={HEADERS} rows={ROWS} />);
+    expect(menuIsOpen()).toBe(false);
   });
 
   it("stays open on a mousedown inside the menu", () => {
     render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} />);
     openMenu();
     fireEvent.mouseDown(screen.getByRole("menuitem", { name: "CSV" }));
-    expect(screen.getByRole("menu")).toBeTruthy();
+    expect(menuIsOpen()).toBe(true);
   });
 
-  it("drops Google Sheets from explicit formats when no handler is wired", () => {
-    render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} formats={["gsheet", "csv"]} />);
+  it("applies className and style to the root", () => {
+    const { container } = render(
+      <ExportMenu title="T" headers={HEADERS} rows={ROWS} className="toolbar-export" style={{ marginLeft: 8 }} />,
+    );
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toBe("toolbar-export");
+    expect(root.style.marginLeft).toBe("8px");
+  });
+
+  it("starts loading jsPDF when the menu opens, only if PDF is offered", () => {
+    const load = vi.mocked(loadPdfLib);
+    load.mockClear();
+    const { unmount } = render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} formats={["csv"]} />);
     openMenu();
-    expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["CSV"]);
+    expect(load).not.toHaveBeenCalled();
+    unmount();
+    render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} />);
+    openMenu();
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
-  it("disables the trigger and shows the busy label until the export settles", async () => {
+  it("blocks the trigger and shows the busy label until the export settles", async () => {
     let finish!: () => void;
-    const onExportGoogleSheets = vi.fn(() => new Promise<void>((r) => (finish = r)));
+    const onExportGoogleSheets = vi.fn<SheetsHandler>(() => new Promise<void>((r) => (finish = r)));
     render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} onExportGoogleSheets={onExportGoogleSheets} />);
     openMenu();
     pick("Google Sheets");
-    const trigger = await screen.findByRole("button", { name: /exporting to sheets/i });
-    expect((trigger as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(trigger);
-    expect(screen.queryByRole("menu")).toBeNull();
+    const busy = await screen.findByRole("button", { name: /exporting to sheets/i });
+    expect(busy.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(busy);
+    expect(menuIsOpen()).toBe(false);
     await waitFor(() => expect(onExportGoogleSheets).toHaveBeenCalledTimes(1));
     finish();
-    const idle = await screen.findByRole("button", { name: /^export$/i });
-    expect((idle as HTMLButtonElement).disabled).toBe(false);
+    await waitIdle();
+    expect(trigger().hasAttribute("aria-disabled")).toBe(false);
     expect(onExportGoogleSheets).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ExportMenu Google Sheets", () => {
+  it("opens a tab on the click, before rows resolve, and hands it to the handler", async () => {
+    let releaseRows!: (rows: string[][]) => void;
+    const rows = () => new Promise<string[][]>((r) => (releaseRows = r));
+    const onExportGoogleSheets = vi.fn<SheetsHandler>(async (_p, { tab: t }) => {
+      (t as unknown as ReturnType<typeof fakeTab>).location.href = "https://docs.google.com/x";
+    });
+    render(<ExportMenu title="T" headers={HEADERS} rows={rows} onExportGoogleSheets={onExportGoogleSheets} />);
+    openMenu();
+    pick("Google Sheets");
+    // Opened synchronously in the click, while rows are still loading.
+    expect(window.open).toHaveBeenCalledWith("about:blank", "_blank");
+    releaseRows(ROWS);
+    await waitFor(() => expect(onExportGoogleSheets).toHaveBeenCalled());
+    const [payload, context] = onExportGoogleSheets.mock.calls[0];
+    expect(payload).toEqual({ title: "T", headers: HEADERS, rows: ROWS });
+    expect(context.tab).toBe(tab);
+    expect(context.signal).toBeInstanceOf(AbortSignal);
+    await waitIdle();
+    expect(tab.close).not.toHaveBeenCalled();
+  });
+
+  it("closes the tab if the handler leaves it blank", async () => {
+    render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} onExportGoogleSheets={async () => undefined} />);
+    openMenu();
+    pick("Google Sheets");
+    await waitFor(() => expect(tab.close).toHaveBeenCalled());
+  });
+
+  it("closes the tab when the export fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const onExportGoogleSheets = async () => {
+      throw new Error("Too many rows for Google Sheets (60,000, max 50,000). Export as CSV instead.");
+    };
+    render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} onExportGoogleSheets={onExportGoogleSheets} />);
+    openMenu();
+    pick("Google Sheets");
+    expect((await screen.findByRole("alert")).textContent).toContain("Too many rows for Google Sheets");
+    expect(tab.close).toHaveBeenCalled();
+  });
+
+  it("aborts the export when the menu unmounts, without reporting an error", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let seen: AbortSignal | undefined;
+    const onExportGoogleSheets = vi.fn<SheetsHandler>(
+      (_p, { signal }) =>
+        new Promise((_resolve, reject) => {
+          seen = signal;
+          signal.addEventListener("abort", () => reject(new DOMException("cancelled", "AbortError")));
+        }),
+    );
+    const onError = vi.fn();
+    const { unmount } = render(
+      <ExportMenu
+        title="T"
+        headers={HEADERS}
+        rows={ROWS}
+        onExportGoogleSheets={onExportGoogleSheets}
+        onError={onError}
+      />,
+    );
+    openMenu();
+    pick("Google Sheets");
+    await waitFor(() => expect(onExportGoogleSheets).toHaveBeenCalled());
+    unmount();
+    expect(seen?.aborted).toBe(true);
+    await waitFor(() => expect(tab.close).toHaveBeenCalled());
+    expect(onError).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
   });
 });
 
@@ -176,14 +370,14 @@ describe("ExportMenu PDF", () => {
     );
   });
 
-  it("shows an error and re-enables the trigger when jsPDF fails to load", async () => {
+  it("shows a friendly error and re-enables the trigger when jsPDF fails to load", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     pdf.fail = true;
     render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} />);
     openMenu();
     pick("PDF");
-    expect(await screen.findByRole("alert")).toHaveProperty("textContent", "chunk load failed");
-    expect((screen.getByRole("button", { name: /^export$/i }) as HTMLButtonElement).disabled).toBe(false);
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't export to PDF — please try again.");
+    await waitIdle();
     expect(pdf.save).not.toHaveBeenCalled();
   });
 });
@@ -195,13 +389,16 @@ describe("ExportMenu errors", () => {
 
   it("shows the error as an alert, logs it, and clears it when the menu reopens", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const error = new Error("Popup blocked");
+    const error = new Error("Popup blocked — allow popups for this site to connect Google Sheets.");
     render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} onExportGoogleSheets={failing(error)} />);
     openMenu();
     pick("Google Sheets");
-    expect((await screen.findByRole("alert")).textContent).toBe("Popup blocked");
+    expect((await screen.findByRole("alert")).textContent).toBe(error.message);
     expect(log).toHaveBeenCalledWith("ExportMenu export failed", { format: "gsheet", error });
+    // antd's dropdown settles a tick after an item click; a real click can't come sooner.
+    await new Promise((r) => setTimeout(r, 50));
     openMenu();
+    expect(menuIsOpen()).toBe(true);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -210,10 +407,12 @@ describe("ExportMenu errors", () => {
     render(<ExportMenu title="T" headers={HEADERS} rows={ROWS} onExportGoogleSheets={failing("boom")} />);
     openMenu();
     pick("Google Sheets");
-    expect((await screen.findByRole("alert")).textContent).toBe("Export failed");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Couldn't export to Google Sheets — please try again.",
+    );
   });
 
-  it("hands the error to onError instead of showing it inline", async () => {
+  it("hands the original error to onError instead of showing it inline", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const error = new Error("nope");
     const onError = vi.fn();
@@ -227,12 +426,51 @@ describe("ExportMenu errors", () => {
     expect(screen.queryByText("nope")).toBeNull();
   });
 
+  it("survives an onError that throws", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const boom = new Error("handler bug");
+    render(
+      <ExportMenu
+        title="T"
+        headers={HEADERS}
+        rows={ROWS}
+        onExportGoogleSheets={failing(new Error("nope"))}
+        onError={() => {
+          throw boom;
+        }}
+      />,
+    );
+    openMenu();
+    pick("Google Sheets");
+    await waitFor(() => expect(log).toHaveBeenCalledWith("ExportMenu onError threw", boom));
+    await waitIdle();
+  });
+
   it("reports a failing lazy rows() loader", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    render(<ExportMenu title="T" headers={HEADERS} rows={() => Promise.reject(new Error("load failed"))} />);
+    render(<ExportMenu title="T" headers={HEADERS} rows={() => Promise.reject(new Error("Report isn't ready yet."))} />);
     openMenu();
     pick("CSV");
-    expect((await screen.findByRole("alert")).textContent).toBe("load failed");
+    expect((await screen.findByRole("alert")).textContent).toBe("Report isn't ready yet.");
     expect(downloads).toHaveLength(0);
+  });
+});
+
+describe("exportErrorMessage", () => {
+  it.each([
+    [new Error("HTTP 502: Bad Gateway"), "Couldn't export to Google Sheets — please try again."],
+    [new TypeError("Failed to fetch"), "Couldn't export to Google Sheets — please try again."],
+    [new Error(""), "Couldn't export to Google Sheets — please try again."],
+    [new Error("Google Sheets connection cancelled."), "Google Sheets connection cancelled."],
+    [
+      Object.assign(new Error("HTTP 429"), { body: { detail: "too many authorize requests — try again shortly" } }),
+      "too many authorize requests — try again shortly",
+    ],
+  ])("maps %s", (error, expected) => {
+    expect(exportErrorMessage(error, "gsheet")).toBe(expected);
+  });
+
+  it("has nothing to say about a cancelled export", () => {
+    expect(exportErrorMessage(new DOMException("x", "AbortError"), "csv")).toBeNull();
   });
 });
