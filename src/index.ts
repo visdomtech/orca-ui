@@ -28,7 +28,8 @@ export type { TableSkeletonProps } from "./TableSkeleton";
 export { UserChip } from "./UserChip";
 export type { UserChipProps } from "./UserChip";
 export { UsersAccess } from "./UsersAccess";
-export type { UsersAccessProps, HttpClient } from "./UsersAccess";
+export type { UsersAccessProps } from "./UsersAccess";
+export type { HttpClient } from "./httpClient";
 
 // Palette — canonical Orca Chip Palette tokens shared by every component.
 export {
