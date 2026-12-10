@@ -6,8 +6,12 @@
 //
 // Pair with <ExportMenu onExportGoogleSheets>:
 //
+//   // Any HttpClient — an object with get/post/put/delete that rejects on
+//   // non-2xx — e.g. one built from the app's orcaFetch helpers:
+//   const http = { get: orcaGet, post: orcaPost, put: orcaPut, delete: orcaDelete };
+//
 //   onExportGoogleSheets={async (payload) => {
-//     const res = await exportToGoogleSheets(orcaFetch, payload);
+//     const res = await exportToGoogleSheets(http, payload);
 //     window.open(res.spreadsheetUrl, "_blank", "noopener,noreferrer");
 //   }}
 
@@ -33,6 +37,19 @@ interface AuthorizeResponse {
 // forever if the popup is closed silently.
 const CONNECT_TIMEOUT_MS = 2 * 60 * 1000;
 const CONNECT_POLL_MS = 1500;
+// The popup may close (or look closed, once a cross-origin page cuts the
+// opener) a moment before the vault has the credential, so a closed popup
+// only means "cancelled" if no grant arrives within this window.
+const CLOSED_GRACE_MS = 5000;
+// Status-check failures in a row before giving up: one is a network blip,
+// several mean something is really wrong (e.g. the session expired).
+const MAX_POLL_FAILURES = 3;
+
+export interface ConnectGoogleSheetsOptions {
+  timeoutMs?: number;
+  pollMs?: number;
+  closedGraceMs?: number;
+}
 
 export function fetchGoogleSheetsStatus(http: HttpClient): Promise<GoogleSheetsStatus> {
   return http.get<GoogleSheetsStatus>("/orcaagents/googlesheets/oauth2/status");
@@ -52,10 +69,15 @@ function createSpreadsheet(http: HttpClient, payload: ExportPayload): Promise<Go
 }
 
 // Opens the OAuth popup (centered) and resolves once the credential appears in
-// the vault — or the popup closes without one, in which case it rejects.
+// the vault. Rejects if the popup closes and no credential arrives within the
+// grace period, if the status check keeps failing, or on timeout.
 export async function connectGoogleSheets(
   http: HttpClient,
-  { timeoutMs = CONNECT_TIMEOUT_MS, pollMs = CONNECT_POLL_MS }: { timeoutMs?: number; pollMs?: number } = {},
+  {
+    timeoutMs = CONNECT_TIMEOUT_MS,
+    pollMs = CONNECT_POLL_MS,
+    closedGraceMs = CLOSED_GRACE_MS,
+  }: ConnectGoogleSheetsOptions = {},
 ): Promise<void> {
   const url = await fetchAuthorizeUrl(http);
 
@@ -69,36 +91,44 @@ export async function connectGoogleSheets(
   }
 
   const deadline = Date.now() + timeoutMs;
+  let closedAt: number | null = null;
+  let failures = 0;
+  let lastError: unknown;
   while (Date.now() < deadline) {
     await sleep(pollMs);
     // Poll the vault directly — the popup posts no message to us and may be
     // cross-origin after the Google redirect, so popup.closed is only a hint.
     try {
       const status = await fetchGoogleSheetsStatus(http);
+      failures = 0;
       if (status.connected) {
         popup.close();
         return;
       }
-    } catch {
-      // network blips are expected mid-flow; keep polling until the deadline.
+    } catch (e) {
+      lastError = e;
+      if (++failures >= MAX_POLL_FAILURES) {
+        popup.close();
+        const reason = e instanceof Error ? e.message : String(e);
+        throw new Error(`Couldn't check the Google Sheets connection: ${reason}`, { cause: e });
+      }
     }
     if (popup.closed) {
-      // One more check in case the token landed just before the user closed
-      // the window (common on mobile).
-      const status = await fetchGoogleSheetsStatus(http).catch(() => null);
-      if (status?.connected) return;
-      throw new Error("Google Sheets connection cancelled.");
+      closedAt ??= Date.now();
+      if (Date.now() - closedAt >= closedGraceMs) {
+        throw new Error("Google Sheets connection cancelled.", { cause: lastError });
+      }
     }
   }
   popup.close();
-  throw new Error("Google Sheets connection timed out.");
+  throw new Error("Google Sheets connection timed out.", { cause: lastError });
 }
 
 // Top-level entry: connects if needed, then creates the sheet.
 export async function exportToGoogleSheets(
   http: HttpClient,
   payload: ExportPayload,
-  options?: { timeoutMs?: number; pollMs?: number },
+  options?: ConnectGoogleSheetsOptions,
 ): Promise<GoogleSheetsExportResult> {
   const status = await fetchGoogleSheetsStatus(http);
   if (!status.connected) {

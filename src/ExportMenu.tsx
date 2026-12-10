@@ -35,6 +35,12 @@ export interface ExportMenuProps {
   formats?: ExportFormat[];
   /** Server-side Google Sheets exporter. Omit to hide the Sheets option. */
   onExportGoogleSheets?: (payload: ExportPayload) => Promise<void>;
+  /**
+   * Called when an export fails. When set, the host owns showing the error
+   * (e.g. in a toast) and the menu doesn't show it inline. Failures are also
+   * logged with console.error either way.
+   */
+  onError?: (error: unknown, format: ExportFormat) => void;
   /** Trigger-button label. Default "Export". */
   label?: string;
   className?: string;
@@ -259,6 +265,7 @@ export function ExportMenu({
   rows,
   formats,
   onExportGoogleSheets,
+  onError,
   label = "Export",
   className,
   disabled,
@@ -318,7 +325,9 @@ export function ExportMenu({
           break;
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Export failed");
+      console.error("ExportMenu export failed", { format, error: e });
+      if (onError) onError(e, format);
+      else setError(e instanceof Error ? e.message : "Export failed");
     } finally {
       setBusy(null);
     }
@@ -334,10 +343,18 @@ export function ExportMenu({
   return (
     <div ref={menuRef} className={className} style={S.root}>
       <div style={S.row}>
-        {error ? <span style={S.error}>{error}</span> : null}
+        {error ? (
+          <span role="alert" style={S.error}>
+            {error}
+          </span>
+        ) : null}
         <button
           type="button"
-          onClick={() => !busy && setOpen((o) => !o)}
+          onClick={() => {
+            if (busy) return;
+            if (!open) setError(null);
+            setOpen(!open);
+          }}
           onMouseEnter={() => setHoverTrigger(true)}
           onMouseLeave={() => setHoverTrigger(false)}
           disabled={triggerDisabled}

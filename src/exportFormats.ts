@@ -25,12 +25,18 @@ function downloadBlob(name: string, mime: string, data: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// A whole cell that is just a number, e.g. "-2", "+1.5", "-3e5".
+const PLAIN_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+
 export function toCsv(headers: string[], rows: string[][]): string {
   const escape = (raw: string) => {
     // Excel/Sheets run a cell starting with = + - @ tab or CR as a formula;
-    // a leading quote makes it plain text.
-    const cell = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-    const needsQuote = /[",\r\n]/.test(cell);
+    // a leading quote makes it plain text. Plain numbers are left alone so
+    // negative values stay numeric.
+    const cell = !PLAIN_NUMBER.test(raw) && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    // ';' too: Excel in locales whose list separator is ';' (ru, de, fr…)
+    // splits on it, which would let a formula start mid-cell.
+    const needsQuote = /[",;\r\n]/.test(cell);
     return needsQuote ? `"${cell.replace(/"/g, '""')}"` : cell;
   };
   const line = (cells: string[]) => cells.map(escape).join(",");
