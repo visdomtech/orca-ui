@@ -1,9 +1,4 @@
-import {
-  Button as AntButton,
-  ConfigProvider,
-  theme,
-  type ButtonProps as AntButtonProps,
-} from "antd";
+import { Button as AntButton, ConfigProvider, type ButtonProps as AntButtonProps } from "antd";
 import { forwardRef, useContext, type CSSProperties, type ReactNode } from "react";
 
 /**
@@ -55,23 +50,37 @@ const mix = (color: string, pct: number, base: string) =>
  * antd's `filled` variant paints with `colorPrimaryBg`, the palette's lightest
  * step, which almost vanishes on the canvas. Overriding the button's own CSS
  * variables gives `soft` a stronger tint and a border while keeping antd's
- * hover, active, disabled and focus handling. The colours are mixed from theme
- * tokens, so they follow any brand colour and the dark algorithm.
+ * hover, active, disabled and focus handling.
+ *
+ * The values reference antd's token variables rather than resolved colours, so
+ * the browser follows the active theme (brand colour, dark algorithm, even a
+ * Button-only `colorPrimary`) and nothing is computed per render: the object is
+ * built once per antd prefix. The weight is set inline (600 instead of the
+ * theme's 500) so the tinted label reads as clearly as a solid one.
  */
-function softVars(cssVar: (name: string) => string, token: ReturnType<typeof theme.useToken>["token"]) {
-  const brand = token.colorPrimary;
-  const base = token.colorBgContainer;
-  return {
-    // Brand pulled toward the ink colour: deeper on light themes, lighter on dark.
-    [cssVar("text-color")]: mix(brand, 82, token.colorText),
-    [cssVar("bg-color")]: mix(brand, 12, base),
-    [cssVar("bg-color-hover")]: mix(brand, 19, base),
-    [cssVar("bg-color-active")]: mix(brand, 26, base),
-    [cssVar("border-color")]: mix(brand, 34, base),
-    [cssVar("border-color-hover")]: mix(brand, 52, base),
-    [cssVar("border-color-active")]: mix(brand, 66, base),
-    fontWeight: 600,
-  } as CSSProperties;
+const softStyles = new Map<string, CSSProperties>();
+
+function softStyle(prefix: string): CSSProperties {
+  let style = softStyles.get(prefix);
+  if (!style) {
+    // Same naming as antd's genCssVar (`--<prefix>-btn-<name>`) and its token variables.
+    const btn = (name: string) => `--${prefix}-btn-${name}`;
+    const brand = `var(--${prefix}-color-primary)`;
+    const base = `var(--${prefix}-color-bg-container)`;
+    style = {
+      // Brand pulled toward the ink colour: deeper on light themes, lighter on dark.
+      [btn("text-color")]: mix(brand, 82, `var(--${prefix}-color-text)`),
+      [btn("bg-color")]: mix(brand, 12, base),
+      [btn("bg-color-hover")]: mix(brand, 19, base),
+      [btn("bg-color-active")]: mix(brand, 26, base),
+      [btn("border-color")]: mix(brand, 34, base),
+      [btn("border-color-hover")]: mix(brand, 52, base),
+      [btn("border-color-active")]: mix(brand, 66, base),
+      fontWeight: 600,
+    } as CSSProperties;
+    softStyles.set(prefix, style);
+  }
+  return style;
 }
 
 // Forwards its ref to the <button> (or <a> when given an href), so wrappers such as antd's Dropdown can
@@ -81,11 +90,8 @@ export const Button = forwardRef<HTMLButtonElement | HTMLAnchorElement, ButtonPr
   ref,
 ) {
   const ant = VARIANT_TO_ANT[variant];
-  const { token } = theme.useToken();
   const { getPrefixCls } = useContext(ConfigProvider.ConfigContext);
-  // Same naming as antd's genCssVar: `--<prefix>-btn-<name>`.
-  const cssVar = (name: string) => `--${getPrefixCls()}-btn-${name}`;
-  const variantStyle = variant === "soft" ? softVars(cssVar, token) : undefined;
+  const variantStyle = variant === "soft" ? softStyle(getPrefixCls()) : undefined;
   return (
     <AntButton
       {...rest}
