@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.8.1](https://github.com/visdomtech/orca-ui/compare/v1.8.0...v1.8.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **button:** make the soft variant legible on the canvas ([#45](https://github.com/visdomtech/orca-ui/issues/45)) ([d61affd](https://github.com/visdomtech/orca-ui/commit/d61affda8c433631505c1507df90b32ec0dd4600))
+* **segmented-control:** refresh the look ([a22cc25](https://github.com/visdomtech/orca-ui/commit/a22cc2583495b0aaf66f52b884ebdf25d9d644eb))
+* **theme:** give the small button balanced proportions ([a22cc25](https://github.com/visdomtech/orca-ui/commit/a22cc2583495b0aaf66f52b884ebdf25d9d644eb))
+
 ## [1.8.0](https://github.com/visdomtech/orca-ui/compare/v1.7.0...v1.8.0) (2026-12-10)
 
 
