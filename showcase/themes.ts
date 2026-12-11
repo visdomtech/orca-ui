@@ -34,6 +34,17 @@ const orcaDark: ThemeConfig = {
     fontFamily: FONT_STACK,
     fontSize: 14,
   },
+  components: {
+    ...orcaAntdLightTheme.components,
+    Segmented: {
+      ...orcaAntdLightTheme.components?.Segmented,
+      // On dark surfaces the thumb has to be lighter than the track to read as raised.
+      itemSelectedBg: "color-mix(in srgb, var(--ant-color-text) 14%, var(--ant-color-bg-container))",
+      itemColor: DARK_SURFACE.ink2,
+      itemHoverColor: DARK_SURFACE.ink,
+      boxShadowTertiary: "0 1px 2px rgba(0, 0, 0, 0.45)",
+    },
+  },
 };
 
 export const THEME_PRESETS: ThemePreset[] = [

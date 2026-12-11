@@ -585,6 +585,43 @@ export function SegmentedControlStory() {
           ]}
         />
       </Variant>
+      <Variant label="Small with counts">
+        <SegmentedControl
+          size="sm"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "table", label: "Open", count: 12 },
+            { value: "board", label: "Review", count: 3 },
+            { value: "chart", label: "Done", count: 0 },
+          ]}
+        />
+      </Variant>
+      <Variant label="Disabled option">
+        <SegmentedControl
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "table", label: "Open", count: 12 },
+            { value: "board", label: "Review", count: 3 },
+            { value: "chart", label: "Archived", count: 48, disabled: true },
+          ]}
+        />
+      </Variant>
+      <Variant label="Full width">
+        <div style={{ width: 420 }}>
+          <SegmentedControl
+            fullWidth
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "table", label: "New hire" },
+              { value: "board", label: "Internal move" },
+              { value: "chart", label: "Contractor" },
+            ]}
+          />
+        </div>
+      </Variant>
     </StoryPanel>
   );
 }
