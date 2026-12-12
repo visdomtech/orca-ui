@@ -67,7 +67,7 @@ function initialState(theme?: OrcaTheme): OrcaTheme {
 export function OrcaThemeProvider({ children, theme: initial, endpoint = "/orcaagents/theme" }: OrcaThemeProviderProps) {
   const [theme, setTheme] = useState<OrcaTheme>(() => initialState(initial));
   const [preference, setPreferenceState] = useState<DefaultMode>(
-    () => readModePreference() ?? initialState(initial).defaultMode
+    () => readModePreference() ?? theme.defaultMode
   );
   const [systemScheme, setSystemScheme] = useState<ColorMode>(systemColorMode);
 
@@ -106,12 +106,12 @@ export function OrcaThemeProvider({ children, theme: initial, endpoint = "/orcaa
   );
 
   return (
-    <ColorModeContext value={context}>
+    <ColorModeContext.Provider value={context}>
       {/* The root provider is the only owner of antd's CSS variable mode. */}
       <ConfigProvider theme={config}>
         <App component={false}>{children}</App>
       </ConfigProvider>
-    </ColorModeContext>
+    </ColorModeContext.Provider>
   );
 }
 

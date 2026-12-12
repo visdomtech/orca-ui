@@ -100,7 +100,9 @@ export function contrastOn(hex: string): string {
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminance > 0.45 ? "#14161A" : "#FFFFFF";
+  // 0.179 is where dark ink and white meet at the same contrast ratio; above it
+  // dark ink reads better, below it white does.
+  return luminance > 0.179 ? "#14161A" : "#FFFFFF";
 }
 
 /** Semantic tone tokens derived from one palette. */
@@ -108,7 +110,7 @@ function toneVars(name: string, color: string, palette: ThemePalette): ThemeVars
   return {
     [`--orca-color-${name}`]: color,
     [`--orca-color-${name}-soft`]: mix(color, palette.surface, 0.88),
-    [`--orca-color-${name}-strong`]: mix(color, palette.text, 0.2),
+    [`--orca-color-${name}-strong`]: mix(color, palette.text, 0.45),
     [`--orca-color-${name}-contrast`]: contrastOn(color),
   } as ThemeVars;
 }
@@ -180,4 +182,6 @@ export function applyThemeVars(vars: ThemeVars, mode: ColorMode, root: HTMLEleme
     root.style.setProperty(name, value);
   }
   root.setAttribute(MODE_ATTRIBUTE, mode);
+  // Native scrollbars, date pickers and autofill follow this, not the variables.
+  root.style.colorScheme = mode;
 }

@@ -28,7 +28,7 @@ export function PageHeader({ title, subtitle, actions, backHref, backLabel = "Ba
           </Link>
         </Button>
       )}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--orca-form-gap)" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--orca-form-gap, 16px)" }}>
         <div style={{ minWidth: 0 }}>
           <Title level={4} style={{ margin: 0 }}>
             {title}

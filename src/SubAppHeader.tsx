@@ -6,13 +6,15 @@ import type { ReactNode } from "react";
 const { Text } = Typography;
 
 /** Header gradient, derived from the published brand colour. */
+const BRAND = "var(--orca-color-brand, #4a5bba)";
+const SURFACE = "var(--orca-color-surface, #ffffff)";
 const GRADIENT =
-  "linear-gradient(135deg, var(--orca-color-brand) 0%, " +
-  "color-mix(in srgb, var(--orca-color-brand) 72%, var(--orca-color-surface)) 60%, " +
-  "color-mix(in srgb, var(--orca-color-brand) 55%, var(--orca-color-surface)) 100%)";
+  `linear-gradient(135deg, ${BRAND} 0%, ` +
+  `color-mix(in srgb, ${BRAND} 72%, ${SURFACE}) 60%, ` +
+  `color-mix(in srgb, ${BRAND} 55%, ${SURFACE}) 100%)`;
 /** Everything painted on the band reads against the brand fill, not against white. */
-const ON_BAND = "var(--orca-color-brand-contrast)";
-const onBand = (pct: number) => `color-mix(in srgb, var(--orca-color-brand-contrast) ${pct}%, transparent)`;
+const ON_BAND = "var(--orca-color-brand-contrast, #ffffff)";
+const onBand = (pct: number) => `color-mix(in srgb, ${ON_BAND} ${pct}%, transparent)`;
 
 // ── Dev settings localStorage helpers (exported for app httpClients) ─────────
 

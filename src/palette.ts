@@ -9,7 +9,7 @@
  * current code must call `tonePalette(theme, mode)`.
  */
 
-import { mix } from "./theme/css";
+import { contrastOn, mix } from "./theme/css";
 import type { ColorMode, OrcaTheme } from "./theme/model";
 import { activeThemeState } from "./theme/runtime";
 
@@ -83,9 +83,9 @@ export function tonePalette(theme: OrcaTheme, mode: ColorMode): Record<Tone, Ton
   for (const [tone, color] of Object.entries(tones) as [Tone, string][]) {
     result[tone] = {
       tint: mix(color, palette.surface, 0.88),
-      fg: mix(color, palette.text, 0.2),
+      fg: mix(color, palette.text, 0.45),
       dot: color,
-      solidFg: tone === "warning" ? mix(palette.text, "#000000", 0.2) : "#FFFFFF",
+      solidFg: contrastOn(color),
     };
   }
   return result;

@@ -15,7 +15,7 @@ export function DashboardShell({
   primary,
   secondary,
   secondaryWidth = 340,
-  gap = "var(--orca-card-padding)",
+  gap = "var(--orca-card-padding, 20px)",
 }: DashboardShellProps) {
   const rootStyle: CSSProperties = {
     display: "flex",

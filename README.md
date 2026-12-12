@@ -2,7 +2,9 @@
 
 Shared React component kit for Orca host pages and federated sub-apps. Components are
 antd v6 based and read the semantic `--orca-*` variables that the published theme writes
-on `document.documentElement`. No component carries a brand colour of its own.
+on `document.documentElement`. Components that still read the deprecated `LIGHT_*` /
+`DARK_*` tables (`Chip`, `Banner`, `ExportMenu`, `UsersAccess`) stay light-only until
+that migration lands.
 
 ## Theme contract
 

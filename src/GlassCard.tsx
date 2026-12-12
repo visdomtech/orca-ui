@@ -2,14 +2,14 @@ import type { CSSProperties, ReactNode } from "react";
 
 export interface GlassCardProps {
   children: ReactNode;
-  /** Padding in px. Defaults to 20. */
+  /** Padding. Defaults to the theme's card padding (20 when no theme is applied). */
   padding?: number | string;
-  /** Border radius in px. Defaults to 16. */
+  /** Border radius. Defaults to the theme's large radius (16 when no theme is applied). */
   borderRadius?: number | string;
   style?: CSSProperties;
 }
 
-export function GlassCard({ children, padding = "var(--orca-card-padding)", borderRadius = "var(--orca-radius-lg)", style }: GlassCardProps) {
+export function GlassCard({ children, padding = "var(--orca-card-padding, 20px)", borderRadius = "var(--orca-radius-lg, 16px)", style }: GlassCardProps) {
   return (
     <div
       style={{

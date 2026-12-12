@@ -7,7 +7,7 @@
  * once for the whole document.
  */
 
-import type { ThemeConfig } from "antd";
+import { theme as antdTheme, type ThemeConfig } from "antd";
 
 import { contrastOn, DENSITY_SCALE } from "./theme/css";
 import { DEFAULT_THEME } from "./theme/default";
@@ -19,8 +19,14 @@ export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
   const scale = DENSITY_SCALE[theme.density] ?? DENSITY_SCALE.comfortable;
   const { brand, canvas, surface, text, textMuted, border, info, success, warning, danger } = palette;
   const radius = theme.radiusPx;
+  // Segmented nests a 3px track gap at both sizes; derive the thumb from the
+  // published radius instead of assuming antd's 6px default.
+  const thumbRadius = Math.max(radius - 2, 0);
 
   return {
+    // Derived tokens (fills, disabled text, spotlights, split lines) come from
+    // the algorithm; without switching it a dark palette keeps light values.
+    algorithm: mode === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
     // The root provider owns CSS-variable mode. A nested provider that tried to
     // set it would fork the variable namespace, so remotes never call this.
     cssVar: { key: "orca" },
@@ -87,9 +93,9 @@ export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
         controlHeightSM: scale.controlHeightSM,
         controlPaddingHorizontal: 14,
         controlPaddingHorizontalSM: 10,
-        borderRadius: radius + 4,
-        borderRadiusSM: Math.max(radius + 1, 0),
-        borderRadiusXS: 4,
+        borderRadius: thumbRadius + 6,
+        borderRadiusSM: thumbRadius + 3,
+        borderRadiusXS: thumbRadius,
         motionDurationSlow: "0.28s",
         motionEaseInOut: "cubic-bezier(0.22, 1, 0.36, 1)",
       },
