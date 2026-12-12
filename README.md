@@ -37,6 +37,9 @@ Deprecated exports (`orcaAntdLightTheme`, `orcaAntdDarkTheme`, `LIGHT_TONES`, `D
 `FONT_STACK`, `MONO_FONT_STACK`, `SERIES_PALETTE`) remain for one release so existing
 call sites keep compiling.
 
+The token list, document bounds, backend contract and rollout order are in the
+[theme guide](docs/guide/orca-theme.md); the decision is [ADR-002](docs/adr/ADR-002-versioned-theme-contract.md).
+
 ## Development
 
 ```bash
