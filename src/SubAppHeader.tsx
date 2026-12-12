@@ -5,8 +5,14 @@ import type { ReactNode } from "react";
 
 const { Text } = Typography;
 
-/** Header gradient. */
-const GRADIENT = "linear-gradient(135deg, #4a5bba 0%, #4d78d6 60%, #60a5fa 100%)";
+/** Header gradient, derived from the published brand colour. */
+const GRADIENT =
+  "linear-gradient(135deg, var(--orca-color-brand) 0%, " +
+  "color-mix(in srgb, var(--orca-color-brand) 72%, var(--orca-color-surface)) 60%, " +
+  "color-mix(in srgb, var(--orca-color-brand) 55%, var(--orca-color-surface)) 100%)";
+/** Everything painted on the band reads against the brand fill, not against white. */
+const ON_BAND = "var(--orca-color-brand-contrast)";
+const onBand = (pct: number) => `color-mix(in srgb, var(--orca-color-brand-contrast) ${pct}%, transparent)`;
 
 // ── Dev settings localStorage helpers (exported for app httpClients) ─────────
 
@@ -186,7 +192,7 @@ export function SubAppHeader({
 
   return (
     <header
-      style={{ position: "sticky", top: 0, zIndex: 30, background: GRADIENT, color: "#fff" }}
+      style={{ position: "sticky", top: 0, zIndex: 30, background: GRADIENT, color: ON_BAND }}
     >
       <div
         style={{
@@ -218,19 +224,19 @@ export function SubAppHeader({
                   fontWeight: 600,
                   lineHeight: 1.25,
                   letterSpacing: "-0.01em",
-                  color: "#fff",
+                  color: ON_BAND,
                   fontFamily: "inherit",
                 }}
               >
                 {title}
               </button>
             ) : (
-              <div style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.25, letterSpacing: "-0.01em", color: "#fff" }}>
+              <div style={{ fontSize: 17, fontWeight: 600, lineHeight: 1.25, letterSpacing: "-0.01em", color: ON_BAND }}>
                 {title}
               </div>
             )}
             {subtitle && (
-              <div style={{ marginTop: 2, fontSize: 13, lineHeight: 1.375, color: "rgba(255,255,255,0.65)" }}>
+              <div style={{ marginTop: 2, fontSize: 13, lineHeight: 1.375, color: onBand(65) }}>
                 {subtitle}
               </div>
             )}
@@ -255,21 +261,21 @@ export function SubAppHeader({
                 {userEmail && (
                   <>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <span style={{ fontSize: 13, color: "rgba(255,255,255,0.7)" }}>{userEmail}</span>
+                      <span style={{ fontSize: 13, color: onBand(70) }}>{userEmail}</span>
                       {devSettingsAppId && (
                         <Button
                           type="text"
                           size="small"
                           icon={<SettingOutlined />}
                           onClick={() => setDevSettingsOpen(true)}
-                          style={{ color: "rgba(255,255,255,0.75)" }}
+                          style={{ color: onBand(75) }}
                           title="Dev settings"
                         />
                       )}
                     </div>
                     {isAdmin && previewSelectOptions && (
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span style={{ fontSize: 13, color: "rgba(255,255,255,0.7)" }}>Preview as</span>
+                        <span style={{ fontSize: 13, color: onBand(70) }}>Preview as</span>
                         <Select
                           id="subapp-preview-as"
                           size="small"
@@ -311,11 +317,11 @@ export function SubAppHeader({
                         gap: 6,
                         whiteSpace: "nowrap",
                         border: 0,
-                        borderBottom: `2px solid ${isActive ? "#fff" : "transparent"}`,
+                        borderBottom: `2px solid ${isActive ? ON_BAND : "transparent"}`,
                         padding: "6px 12px 10px",
                         fontSize: 14,
                         fontWeight: isActive ? 600 : 500,
-                        color: isActive ? "#fff" : "rgba(255,255,255,0.65)",
+                        color: isActive ? ON_BAND : onBand(65),
                         fontFamily: "inherit",
                         background: "transparent",
                         cursor: "pointer",
@@ -333,8 +339,8 @@ export function SubAppHeader({
                             fontSize: 11,
                             fontWeight: 600,
                             fontVariantNumeric: "tabular-nums",
-                            background: isActive ? "#fff" : "rgba(255,255,255,0.15)",
-                            color: isActive ? "#1d6ffe" : "rgba(255,255,255,0.80)",
+                            background: isActive ? ON_BAND : onBand(15),
+                            color: isActive ? "var(--orca-color-brand)" : onBand(80),
                           }}
                         >
                           {tab.badge}
@@ -346,7 +352,7 @@ export function SubAppHeader({
               })}
             </ul>
           </div>
-          <Divider style={{ margin: 0, borderColor: "rgba(255,255,255,0.1)" }} />
+          <Divider style={{ margin: 0, borderColor: onBand(12) }} />
         </nav>
       )}
 

@@ -3,13 +3,13 @@ import type { CSSProperties, ReactNode } from "react";
 export interface GlassCardProps {
   children: ReactNode;
   /** Padding in px. Defaults to 20. */
-  padding?: number;
+  padding?: number | string;
   /** Border radius in px. Defaults to 16. */
-  borderRadius?: number;
+  borderRadius?: number | string;
   style?: CSSProperties;
 }
 
-export function GlassCard({ children, padding = 20, borderRadius = 16, style }: GlassCardProps) {
+export function GlassCard({ children, padding = "var(--orca-card-padding)", borderRadius = "var(--orca-radius-lg)", style }: GlassCardProps) {
   return (
     <div
       style={{

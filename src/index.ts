@@ -1,4 +1,53 @@
 import "./_compiled.css";
+
+// Shared theme contract, runtime, and roots.
+export {
+  DEFAULT_THEME,
+  DENSITY_SCALE,
+  MODE_ATTRIBUTE,
+  THEME_CACHE_KEY,
+  THEME_MODE_KEY,
+  THEME_SCHEMA_VERSION,
+  THEME_SNAPSHOT_ID,
+  OrcaStandaloneRoot,
+  OrcaThemeProvider,
+  PALETTE_FIELDS,
+  activeThemeState,
+  alpha,
+  applyTheme,
+  applyThemeVars,
+  contrastOn,
+  isHexColor,
+  mix,
+  newestTheme,
+  parseTheme,
+  parseThemeJSON,
+  readCachedTheme,
+  readInjectedTheme,
+  readModePreference,
+  resolveMode,
+  resolveStartupTheme,
+  startThemePolling,
+  themeCssVars,
+  useOrcaTheme,
+  watchSystemMode,
+  writeCachedTheme,
+  writeModePreference,
+} from "./theme";
+export type {
+  ColorMode,
+  DefaultMode,
+  Density,
+  OrcaStandaloneRootProps,
+  OrcaTheme,
+  OrcaThemeProviderProps,
+  ThemePalette,
+  ThemePalettes,
+  ThemeTypography,
+  ThemeVars,
+} from "./theme";
+export { orcaAntdTheme, orcaAntdDarkTheme, orcaAntdLightTheme } from "./antdTheme";
+export { activeTonePalette, tonePalette } from "./palette";
 export { SubAppHeader, getDevApiKey, setDevApiKey, getUseApi, setUseApi } from "./SubAppHeader";
 export type { SubAppHeaderProps, SubAppHeaderTab, SubAppHeaderPreviewOption } from "./SubAppHeader";
 export { AdminTable } from "./AdminTable";
@@ -41,7 +90,6 @@ export {
   MONO_FONT_STACK,
 } from "./palette";
 export type { Tone, TonePalette } from "./palette";
-export { orcaAntdLightTheme } from "./antdTheme";
 
 // Bucket 1 — Core primitives
 export { Chip, CHIP_PALETTE } from "./Chip";

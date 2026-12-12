@@ -1,6 +1,6 @@
 {
   "name": "@doublefin/orca-ui",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "repository": "github:visdomtech/orca-ui",
   "type": "module",
   "sideEffects": [
@@ -13,6 +13,7 @@
     "orca-deps": "./scripts/orca-deps.mjs"
   },
   "exports": {
+    "./theme-bootstrap": "./dist/theme-bootstrap.js",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -45,7 +46,7 @@
     "scripts/orca-deps.mjs"
   ],
   "scripts": {
-    "build": "tailwindcss -i src/styles.css -o src/_compiled.css --minify && tsup && tsup --config tsup.federation.config.ts",
+    "build": "tailwindcss -i src/styles.css -o src/_compiled.css --minify && tsup && tsup --config tsup.federation.config.ts && node scripts/build-theme-bootstrap.mjs",
     "lint": "eslint .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",

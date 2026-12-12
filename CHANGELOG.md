@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.9.0 (2026-12-12)
+
+### Features
+
+* **theme:** add the versioned theme contract, semantic `--orca-*` variables, `OrcaThemeProvider` and `OrcaStandaloneRoot`
+* **theme:** build a minified `theme-bootstrap` entry so the host can paint the published theme before React mounts
+* **theme:** derive antd tokens, tones, chart colours and density spacing from the published theme instead of fixed palettes
+
+### Deprecations
+
+* `orcaAntdLightTheme`, `orcaAntdDarkTheme`, `LIGHT_TONES`, `DARK_TONES`, `LIGHT_SURFACE`, `DARK_SURFACE`, `FONT_STACK`, `MONO_FONT_STACK` and `SERIES_PALETTE` are deprecated in favour of the theme providers and semantic tokens; they stay for one release.
+
 ## [1.8.1](https://github.com/visdomtech/orca-ui/compare/v1.8.0...v1.8.1) (2026-12-11)
 
 
