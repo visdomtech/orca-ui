@@ -1,102 +1,130 @@
 /**
- * Shared antd ConfigProvider theme that applies the Orca Chip Palette tokens.
- * Sub-apps import this and pass it to `<ConfigProvider theme={orcaAntdTheme}>`
- * so every antd-rendered primitive (Button, Input, Select, Table, …) picks
- * up the same brand blue, canvas, surface, ink, and font stack.
+ * antd adapter for the theme contract. Exactly one provider in the tree (the
+ * host, or a standalone entry point) builds this config; federated remotes
+ * inherit it through React context and the root CSS variables.
  *
- * Tone-specific accents (success/warning/danger/info/accent) match the chip
- * palette's `dot` colors so antd Alerts and Status components visually align
- * with orca-ui's Chip and Banner.
+ * Only the root provider sets antd's `cssVar` option, so token variables exist
+ * once for the whole document.
  */
 
-import type { ThemeConfig } from "antd";
+import { theme as antdTheme, type ThemeConfig } from "antd";
 
-import { FONT_STACK, LIGHT_SURFACE, LIGHT_TONES } from "./palette";
+import { contrastOn, DENSITY_SCALE } from "./theme/css";
+import { DEFAULT_THEME } from "./theme/default";
+import type { ColorMode, OrcaTheme } from "./theme/model";
 
-export const orcaAntdLightTheme: ThemeConfig = {
-  token: {
-    // Brand blue — the one strong color. Use for primary buttons, focus rings, links.
-    colorPrimary: LIGHT_SURFACE.brand,
-    colorInfo: LIGHT_TONES.info.dot,
-    colorSuccess: LIGHT_TONES.success.dot,
-    colorWarning: LIGHT_TONES.warning.dot,
-    colorError: LIGHT_TONES.danger.dot,
+/** Builds the antd theme for one contract document in one color mode. */
+export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
+  const palette = theme.palettes[mode];
+  const scale = DENSITY_SCALE[theme.density] ?? DENSITY_SCALE.comfortable;
+  const { brand, canvas, surface, text, textMuted, border, info, success, warning, danger } = palette;
+  const radius = theme.radiusPx;
+  // Segmented nests a 3px track gap at both sizes; derive the thumb from the
+  // published radius instead of assuming antd's 6px default.
+  const thumbRadius = Math.max(radius - 2, 0);
 
-    // Surfaces & ink.
-    colorBgLayout: LIGHT_SURFACE.canvas,
-    colorBgContainer: LIGHT_SURFACE.surface,
-    colorBgElevated: LIGHT_SURFACE.surface,
-    colorText: LIGHT_SURFACE.ink,
-    colorTextSecondary: LIGHT_SURFACE.ink2,
-    colorBorder: LIGHT_SURFACE.line,
-    colorBorderSecondary: LIGHT_SURFACE.line,
+  return {
+    // Derived tokens (fills, disabled text, spotlights, split lines) come from
+    // the algorithm; without switching it a dark palette keeps light values.
+    algorithm: mode === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+    // The root provider owns CSS-variable mode. A nested provider that tried to
+    // set it would fork the variable namespace, so remotes never call this.
+    cssVar: { key: "orca" },
+    token: {
+      // Brand and status colors.
+      colorPrimary: brand,
+      colorInfo: info,
+      colorSuccess: success,
+      colorWarning: warning,
+      colorError: danger,
+      colorLink: brand,
 
-    // Chrome.
-    borderRadius: 6,
-    borderRadiusLG: 10,
-    fontFamily: FONT_STACK,
-    fontSize: 14,
+      // Surfaces and ink.
+      colorBgLayout: canvas,
+      colorBgContainer: surface,
+      colorBgElevated: surface,
+      colorText: text,
+      colorTextSecondary: textMuted,
+      colorBorder: border,
+      colorBorderSecondary: border,
 
-    // Soft shadow consistent with the palette doc's panel style.
-    boxShadow: "0 1px 2px rgba(27, 26, 23, 0.04), 0 2px 8px rgba(27, 26, 23, 0.04)",
-    boxShadowSecondary: "0 1px 2px rgba(27, 26, 23, 0.04)",
-  },
-  components: {
-    Button: {
-      // Match chip solid's weight (600) when primary; inherit elsewhere.
-      fontWeight: 500,
-      primaryShadow: "none",
-      defaultShadow: "none",
-      // antd's small button squeezes 14px text into its 24px box with 7px
-      // sides. Keep the 24px height every small control shares (inputs,
-      // selects, antd's own Popconfirm/DatePicker/Upload buttons) and balance
-      // it with 12px text, 10px sides (9 + the 1px border) and rounder
-      // corners. Icon-only small buttons keep a full 14px glyph.
-      contentFontSizeSM: 12,
-      onlyIconSizeSM: 14,
-      paddingInlineSM: 9,
-      borderRadiusSM: 5,
+      // Chrome.
+      borderRadius: radius,
+      borderRadiusLG: radius + 4,
+      // antd derives 4 from a 6px base radius; keep that relation so small
+      // controls stay visually distinct from the button override below.
+      borderRadiusSM: Math.max(radius - 2, 0),
+      fontFamily: theme.typography.fontFamily,
+      fontSize: theme.typography.baseSizePx,
+      controlHeight: scale.controlHeight,
+      controlHeightSM: scale.controlHeightSM,
+      controlHeightLG: scale.controlHeightLG,
+
+      boxShadow: "0 1px 2px rgba(27, 26, 23, 0.04), 0 2px 8px rgba(27, 26, 23, 0.04)",
+      boxShadowSecondary: "0 1px 2px rgba(27, 26, 23, 0.04)",
     },
-    Segmented: {
-      // A visible warm track with a lifted white thumb and brand text. The
-      // colours reference antd's token variables, so they follow the active
-      // theme in the browser; dark themes should lighten itemSelectedBg (see
-      // the showcase's Orca Dark preset). The variables assume antd's default
-      // `ant` prefix. SegmentedControl adds the hairline track border and
-      // count badges.
-      trackPadding: 3,
-      trackBg: "color-mix(in srgb, var(--ant-color-text) 6%, var(--ant-color-bg-container))",
-      itemColor: LIGHT_SURFACE.ink2,
-      itemHoverColor: LIGHT_SURFACE.ink,
-      itemHoverBg: "color-mix(in srgb, var(--ant-color-text) 5%, transparent)",
-      itemActiveBg: "color-mix(in srgb, var(--ant-color-text) 9%, transparent)",
-      itemSelectedBg: "var(--ant-color-bg-container)",
-      itemSelectedColor: "var(--ant-color-primary)",
-      boxShadowTertiary:
-        "0 1px 2px color-mix(in srgb, var(--ant-color-text) 12%, transparent), 0 0 0 1px color-mix(in srgb, var(--ant-color-text) 5%, transparent)",
-      // 32px lines up with medium buttons; small stays 28px so 13px labels fit.
-      controlHeight: 32,
-      controlHeightSM: 28,
-      controlPaddingHorizontal: 14,
-      controlPaddingHorizontalSM: 10,
-      // Radii nest: track = thumb + track padding (md 10 = 7 + 3, sm 7 = 4 + 3).
-      borderRadius: 10,
-      borderRadiusSM: 7,
-      borderRadiusXS: 4,
-      motionDurationSlow: "0.28s",
-      motionEaseInOut: "cubic-bezier(0.22, 1, 0.36, 1)",
+    components: {
+      Button: {
+        fontWeight: 500,
+        primaryShadow: "none",
+        defaultShadow: "none",
+        primaryColor: contrastOn(brand),
+        // Small buttons share the small-control height instead of squeezing
+        // 14px text into a 24px box.
+        contentFontSizeSM: 12,
+        onlyIconSizeSM: 14,
+        paddingInlineSM: 9,
+        borderRadiusSM: Math.max(radius - 1, 0),
+      },
+      Segmented: {
+        // Tracks and thumbs reference antd token variables so they follow the
+        // active mode without a second theme object.
+        trackPadding: 3,
+        trackBg: "color-mix(in srgb, var(--ant-color-text) 6%, var(--ant-color-bg-container))",
+        itemColor: textMuted,
+        itemHoverColor: text,
+        itemHoverBg: "color-mix(in srgb, var(--ant-color-text) 5%, transparent)",
+        itemActiveBg: "color-mix(in srgb, var(--ant-color-text) 9%, transparent)",
+        itemSelectedBg: "var(--ant-color-bg-container)",
+        itemSelectedColor: "var(--ant-color-primary)",
+        boxShadowTertiary:
+          "0 1px 2px color-mix(in srgb, var(--ant-color-text) 12%, transparent), 0 0 0 1px color-mix(in srgb, var(--ant-color-text) 5%, transparent)",
+        controlHeight: scale.controlHeight,
+        controlHeightSM: scale.controlHeightSM,
+        controlPaddingHorizontal: 14,
+        controlPaddingHorizontalSM: 10,
+        borderRadius: thumbRadius + 6,
+        borderRadiusSM: thumbRadius + 3,
+        borderRadiusXS: thumbRadius,
+        motionDurationSlow: "0.28s",
+        motionEaseInOut: "cubic-bezier(0.22, 1, 0.36, 1)",
+      },
+      Table: {
+        headerBg: canvas,
+        headerColor: text,
+        headerSplitColor: border,
+        borderColor: border,
+      },
+      Card: {
+        colorBorderSecondary: border,
+        bodyPadding: scale.cardPadding,
+      },
+      Layout: {
+        bodyBg: canvas,
+        headerBg: surface,
+        siderBg: surface,
+      },
     },
-    Table: {
-      headerBg: LIGHT_SURFACE.canvas,
-      headerColor: LIGHT_SURFACE.ink,
-      headerSplitColor: LIGHT_SURFACE.line,
-      borderColor: LIGHT_SURFACE.line,
-    },
-    Card: {
-      colorBorderSecondary: LIGHT_SURFACE.line,
-    },
-    Tag: {
-      // antd Tag inherits the palette tones automatically via colorSuccess etc.
-    },
-  },
-};
+  };
+}
+
+/**
+ * @deprecated Import `orcaAntdTheme(theme, mode)` from the theme module. This
+ * light-only constant stays for remotes built before the shared theme existed.
+ */
+export const orcaAntdLightTheme: ThemeConfig = orcaAntdTheme(DEFAULT_THEME, "light");
+
+/**
+ * @deprecated Import `orcaAntdTheme(theme, mode)` from the theme module.
+ */
+export const orcaAntdDarkTheme: ThemeConfig = orcaAntdTheme(DEFAULT_THEME, "dark");

@@ -6,7 +6,7 @@ export interface DashboardShellProps {
   primary: ReactNode;
   secondary?: ReactNode;
   secondaryWidth?: number;
-  gap?: number;
+  gap?: number | string;
 }
 
 export function DashboardShell({
@@ -15,7 +15,7 @@ export function DashboardShell({
   primary,
   secondary,
   secondaryWidth = 340,
-  gap = 20,
+  gap = "var(--orca-card-padding, 20px)",
 }: DashboardShellProps) {
   const rootStyle: CSSProperties = {
     display: "flex",

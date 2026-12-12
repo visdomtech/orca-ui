@@ -1,0 +1,230 @@
+# Orca theme guide
+
+The theme is a versioned document published by the backend, compiled to `--orca-*` custom properties on `document.documentElement`. Every Orca surface — antd components, charts, the shell, hand-written layout — reads those properties, so one publish repaints the whole fleet without an app release.
+
+See [ADR-002](../adr/ADR-002-versioned-theme-contract.md) for the decision and rejected alternatives.
+
+## Who mounts what
+
+| Surface | Mounts | Notes |
+|---|---|---|
+| `orca-host` | `OrcaThemeProvider` once, around the router | Owns the only poller and the only antd `ConfigProvider` |
+| Federated remote (`OrcaApp`) | Nothing | Inherits the antd context and the root variables from the host |
+| Standalone entry (`main.tsx`) | `OrcaStandaloneRoot` | Built-in default, `endpoint={null}`, no network |
+
+A remote that mounts its own provider adds a second poller and its own antd token set above the host's, and precedence between the two is undefined. Do not do it.
+
+```tsx
+// orca-host
+<OrcaThemeProvider>
+  <RouterProvider router={router} />
+</OrcaThemeProvider>
+
+// sub-app main.tsx (standalone dev only)
+<OrcaStandaloneRoot>
+  <OrcaApp />
+</OrcaStandaloneRoot>
+```
+
+`OrcaThemeProvider` props: `theme?: OrcaTheme` to start from a specific document, and `endpoint?: string | null` (default `/orcaagents/theme`, `null` disables polling).
+
+## The document
+
+```json
+{
+  "schemaVersion": 1,
+  "revision": "2026-12-12.1",
+  "publishedOn": "2026-12-12T09:00:00Z",
+  "defaultMode": "system",
+  "palettes": {
+    "light": {
+      "brand": "#3554E3", "accent": "#8B6AD6", "canvas": "#F6F5F2",
+      "surface": "#FFFFFF", "text": "#1B1A17", "textMuted": "#6B675F",
+      "border": "#E9E6E0", "success": "#3E9A6E", "warning": "#E0A93B",
+      "danger": "#D65C4F", "info": "#3554E3"
+    },
+    "dark": {
+      "brand": "#8696F2", "accent": "#A58BE6", "canvas": "#141412",
+      "surface": "#1C1B19", "text": "#EDEBE6", "textMuted": "#A39F96",
+      "border": "#2E2C28", "success": "#56B98A", "warning": "#D9A441",
+      "danger": "#E0705F", "info": "#8696F2"
+    }
+  },
+  "typography": {
+    "fontFamily": "\"Figtree\", system-ui, -apple-system, \"Segoe UI\", sans-serif",
+    "monoFontFamily": "\"JetBrains Mono\", ui-monospace, Menlo, monospace",
+    "baseSizePx": 14
+  },
+  "radiusPx": 6,
+  "density": "comfortable"
+}
+```
+
+Bounds enforced by `parseTheme` before anything is applied:
+
+| Field | Rule |
+|---|---|
+| `schemaVersion` | Must equal `1`. A newer document is ignored, not partially applied |
+| `revision`, `publishedOn` | Non-empty strings. `publishedOn` decides recency; an unparseable value loses to any dated document |
+| `palettes.light`, `palettes.dark` | All eleven fields present, each a six-digit hex (`#RRGGBB`) |
+| `typography.fontFamily`, `monoFontFamily` | 1–200 characters, at most 8 comma-separated entries, letters/digits/underscores/spaces/quotes/commas/hyphens only |
+| `typography.baseSizePx` | 12–20 |
+| `radiusPx` | 0–32 |
+| `density` | `comfortable` or `compact` |
+| `defaultMode` | `light`, `dark` or `system` |
+
+Unknown extra fields survive validation, so a newer publisher can add fields a 1.9 client ignores.
+
+## Tokens
+
+Everything below is written on `document.documentElement`. Read them with `var(--orca-…)`; never copy a literal.
+
+| Group | Variables |
+|---|---|
+| Brand | `--orca-color-brand`, `-brand-hover`, `-brand-active`, `-brand-soft`, `-brand-contrast` |
+| Accent | `--orca-color-accent`, `-accent-soft` |
+| Surfaces and ink | `--orca-color-canvas`, `-surface`, `-surface-raised`, `-text`, `-text-muted`, `-border`, `-border-strong`, `-focus-ring`, `-shadow-overlay` |
+| Status tones | `--orca-color-success`, `-warning`, `-danger`, `-info`, each with `-soft`, `-strong`, `-contrast` |
+| Type | `--orca-font-family`, `--orca-font-mono`, `--orca-font-size` |
+| Radius | `--orca-radius`, `--orca-radius-sm` (`radius − 2`), `--orca-radius-lg` (`radius + 4`) |
+| Density | see the table below |
+
+For a status tone: `-soft` is the tint background, `-strong` the text colour on that tint, `-contrast` the ink to use on a solid fill. `-strong` and `-contrast` are chosen for contrast, so use them instead of assuming white.
+
+| Token | `comfortable` | `compact` |
+|---|---|---|
+| `--orca-control-height` / `-sm` / `-lg` | 32 / 26 / 40 | 28 / 24 / 36 |
+| `--orca-row-height` | 44 | 36 |
+| `--orca-card-padding` | 20 | 14 |
+| `--orca-form-gap` | 16 | 10 |
+| `--orca-toolbar-gap` | 8 | 6 |
+| `--orca-container-padding` | 24 | 16 |
+| `--orca-overlay-padding` | 20 | 14 |
+| `--orca-space-1` … `-4` | 4 / 8 / 12 / 16 | 2 / 6 / 8 / 12 |
+
+Structural sizes — sidebar widths, grids, breakpoints, viewport units — stay in CSS. Density describes control and spacing rhythm, not layout.
+
+## Color mode
+
+The resolved mode is the `data-orca-color-mode` attribute (`"light"` or `"dark"`) on `<html>`, and `color-scheme` is set alongside it so native scrollbars, date pickers and autofill follow.
+
+```tsx
+const { mode, preference, setPreference } = useOrcaTheme();
+
+setPreference("dark"); // "light" | "dark" | "system"
+```
+
+`preference` is the user's choice from `orca.theme.mode`; unset falls back to the document's `defaultMode`. `"system"` tracks `prefers-color-scheme` live. `useOrcaTheme` throws outside a root, which is deliberate: a remote must not pretend to own the mode.
+
+For CSS that cannot use a variable:
+
+```css
+[data-orca-color-mode="dark"] .chart-legend {
+  border-color: var(--orca-color-border);
+}
+```
+
+## Style a component
+
+Always pass the pre-theme literal as the fallback. The variable set only exists once a root has applied it; a component that renders before that — a standalone `main.tsx` on its first frame, a host that has not adopted the release — must still look right.
+
+```tsx
+<div
+  style={{
+    padding: "var(--orca-card-padding, 20px)",
+    borderRadius: "var(--orca-radius-lg, 16px)",
+    background: "var(--orca-color-surface, #FFFFFF)",
+    color: "var(--orca-color-text, #1B1A17)",
+  }}
+/>
+```
+
+Rules:
+
+- Chrome reads `--orca-*`. Data colours (a series, a heatmap bucket defined by the caller) stay explicit.
+- Never import `LIGHT_TONES`, `DARK_TONES`, `LIGHT_SURFACE` or `DARK_SURFACE` in new code; they are frozen pre-theme values.
+- Never call antd `ConfigProvider` or set `cssVar` in a component. Root ownership belongs to the providers above.
+
+## Charts
+
+```tsx
+import { theme } from "antd";
+import { toneColor } from "@doublefin/orca-ui";
+
+const { token } = theme.useToken();
+const stroke = toneColor(token, "success");
+```
+
+`toneColor` reads the applied document through module state, so it never calls `getComputedStyle` and never re-measures. The `token` argument is accepted for signature compatibility and is not read. For a whole palette, call `activeTonePalette()`. `SERIES_PALETTE` still gives the tone order; it is deprecated because the colours now come from the document.
+
+This works because `@doublefin/orca-ui` is shared as a singleton ([ADR-001](ADR-001-orca-platform-federation.md)). A remote with its own copy would read the built-in light tones.
+
+## Build and inline the bootstrap
+
+`bun run build` ends with `scripts/build-theme-bootstrap.mjs`, which bundles `src/theme/bootstrap.ts` into `dist/theme-bootstrap.js` — a minified IIFE of about 5.7 KB, published as `@doublefin/orca-ui/theme-bootstrap`.
+
+The host puts it in `<head>`, before any application asset. When the shell also emits the document the backend filled, keep that snapshot beside the bootstrap; without one, the first paint uses the cached document or the built-in default.
+
+```html
+<script type="application/json" id="orca-theme-snapshot">{…theme document…}</script>
+<script>/* contents of dist/theme-bootstrap.js */</script>
+```
+
+The bootstrap resolves the document (injected → cached → built-in, newest `publishedOn` wins), writes every variable, and stores the result on `window.__ORCA_THEME__`. React reads that global instead of resolving again, so there is no second pass and no flash.
+
+Do not import the bootstrap from application code. It must stay free of React, antd and network calls so it finishes synchronously.
+
+## Backend endpoint
+
+The poller calls `GET /orcaagents/theme` (or the provider's `endpoint`) with `credentials: "include"`, sending `If-None-Match` when it has seen an `ETag`.
+
+| Response | Behaviour |
+|---|---|
+| `200` with a valid document | Applied only if its `publishedOn` is newer than the current one |
+| `200` with an invalid document | Ignored; the current theme stays |
+| `304` / `204` | No change; `ETag` refreshed if present |
+| `401`, `403`, network error | Swallowed; the current theme stays and the poll retries |
+
+The poll runs every 5 minutes with up to 5 seconds of jitter, skips while the tab is hidden, and fires immediately on window focus and on tab visibility.
+
+## Rollout order
+
+The `@doublefin/orca-ui` share is `strictVersion: true`, so order matters.
+
+1. Publish the theme document; confirm it passes the bounds above.
+2. Release orca-ui `1.9.0` (provider, tokens, bootstrap entry).
+3. Upgrade and deploy `orca-host`: mount `OrcaThemeProvider` and inline `dist/theme-bootstrap.js`, plus the snapshot if the shell emits one.
+4. Deploy remotes. Until step 3 lands, a `1.9.0` remote fails at startup against a `1.8.x` host, by design.
+5. Confirm a theme publish reaches a mounted remote without an app deploy.
+
+## Verify a deployment
+
+- `<html>` carries `data-orca-color-mode` and a `color-scheme`, and `--orca-color-brand` resolves to the published value.
+- `localStorage["orca.theme.snapshot"]` holds the document that is in force, with the expected `revision` and `publishedOn`.
+- Switching the OS theme flips the attribute within a frame when `preference` is `"system"`.
+- Publishing a document with a newer `publishedOn` repaints within one poll interval, or on focus.
+- A remote mounted from the host shows the host's brand, not the built-in `#3554E3`.
+- `bun run build` emits `dist/theme-bootstrap.js`; the host serves it inlined, not as a separate request.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Header band is transparent, cards have no padding | No root has applied variables, so `var()` fell back | Inline the bootstrap in the host shell, or mount `OrcaThemeProvider` / `OrcaStandaloneRoot` |
+| Theme never changes | Endpoint unreachable, unauthenticated, or returning an older `publishedOn` | Check the response and the document's `publishedOn`; republish with a later time |
+| A published document is ignored | It failed validation — bad hex, font list, `baseSizePx` or `radiusPx` bound | Compare against the bounds table; the client keeps the previous theme |
+| Colours stick to the built-in palette | Cache holds a document newer than the injected one | Clear `orca.theme.snapshot`; a rollback must carry a later `publishedOn` |
+| `useOrcaTheme must be used inside OrcaThemeProvider or OrcaStandaloneRoot` | Component rendered outside the root | Mount the root higher; remotes get it from the host |
+| Dark mode still shows light antd controls | A remote mounted its own `ConfigProvider` without the algorithm | Remove the nested provider |
+| Remote fails at startup with a `@doublefin/orca-ui` version error | Host is below the release floor | Deploy the host on `1.9.0` first |
+| Theme changes but charts keep old colours | orca-ui is not a singleton in that app | Use `createOrcaFederationOptions()` so the share is shared |
+
+## Current limits
+
+- The cache has no expiry. `newestTheme` compares `publishedOn`, so a rollback is only visible if the replacement document is published later than the one it replaces.
+- `Chip`, `Banner`, `ExportMenu` and `UsersAccess` still read the deprecated `LIGHT_*` tables and stay light-only until their migration lands in the one-release window.
+- `activeTonePalette()` and `toneColor()` read module state, which is correct only under the singleton share.
+- Density and typography only reach the tokens listed above and the components that consume them; layout CSS is untouched.
+- A host that skips the bootstrap still works, but the first paint uses the fallback literals until the provider's effect runs.
+- The theme module has no automated tests, per the repository rule; verification is this guide's checklist plus CI.
+- `dist/theme-bootstrap.js` is a raw JavaScript export with no type declarations.

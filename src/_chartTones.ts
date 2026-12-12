@@ -1,16 +1,21 @@
 import type { GlobalToken } from "antd";
 
-import { LIGHT_TONES } from "./palette";
+import { activeTonePalette, type Tone } from "./palette";
 
-export type ChartTone = "neutral" | "success" | "warning" | "danger" | "info" | "accent";
+export type ChartTone = Tone;
 
 /**
- * Chart tone colors source from the Orca Chip Palette so charts match status
- * chips. We prefer the `dot` color (saturated signal) for strokes/segments,
- * falling back to token-derived values when callers pass antd's theme token.
+ * Chart tone colors. They follow the theme in force, resolved from the applied
+ * revision rather than from the DOM, so a chart never calls `getComputedStyle`
+ * and never re-measures per render. Explicit data colors passed by a caller
+ * still win: they describe data, not chrome.
+ *
+ * The `token` parameter is kept for callers built against the old signature; it
+ * is no longer read.
  */
-export function toneColor(_token: GlobalToken, tone: ChartTone): string {
-  return LIGHT_TONES[tone].dot;
+export function toneColor(_token: GlobalToken | undefined, tone: ChartTone): string {
+  return activeTonePalette()[tone].dot;
 }
 
+/** @deprecated Use `toneColor(token, tone)`, which follows the active theme. */
 export const SERIES_PALETTE: ChartTone[] = ["info", "accent", "success", "warning", "danger", "neutral"];

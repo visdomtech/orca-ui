@@ -1,0 +1,50 @@
+# @doublefin/orca-ui
+
+Shared React component kit for Orca host pages and federated sub-apps. Components are
+antd v6 based and read the semantic `--orca-*` variables that the published theme writes
+on `document.documentElement`. Components that still read the deprecated `LIGHT_*` /
+`DARK_*` tables (`Chip`, `Banner`, `ExportMenu`, `UsersAccess`) stay light-only until
+that migration lands.
+
+## Theme contract
+
+The backend publishes one theme document (colours, typography, radius, density) and the
+host injects it into the HTML shell before first paint. The kit exposes:
+
+| Export | Use |
+|---|---|
+| `OrcaThemeProvider` | The one antd root for the host. Reads the injected snapshot, polls the theme endpoint, applies mode and density. |
+| `OrcaStandaloneRoot` | Wraps a standalone entry point (`main.tsx`) in the built-in default theme with polling disabled. |
+| `parseTheme`, `parseThemeJSON`, `newestTheme`, `DEFAULT_THEME` | Contract types, validation and built-in defaults. |
+| `themeCssVars`, `applyThemeVars`, `DENSITY_SCALE` | Variable derivation and the single DOM writer. |
+| `tonePalette`, `activeTonePalette` | Tone colours for charts and custom renderers. |
+
+Rules:
+
+- A **federated remote** (`OrcaApp`) mounts **no** theme provider. It inherits the host's
+  variables, antd config and color mode through the document root.
+- A **standalone** sub-app mounts `OrcaStandaloneRoot` in its `main.tsx` only.
+- Never call antd `ConfigProvider` or set `cssVar` directly. Root ownership belongs to the
+  two providers above.
+- Style chrome with `var(--orca-*)` tokens (`--orca-color-*`, `--orca-radius*`,
+  `--orca-control-height*`, `--orca-row-height`, `--orca-card-padding`, `--orca-space-*`).
+  Keep data colours static and explicit.
+- `src/theme/bootstrap.ts` is bundled to `dist/theme-bootstrap.js` by
+  `scripts/build-theme-bootstrap.mjs`; the host inlines it into the HTML shell. Do not
+  import it from application code.
+
+Deprecated exports (`orcaAntdLightTheme`, `orcaAntdDarkTheme`, `LIGHT_TONES`, `DARK_TONES`,
+`FONT_STACK`, `MONO_FONT_STACK`, `SERIES_PALETTE`) remain for one release so existing
+call sites keep compiling.
+
+The token list, document bounds, backend contract and rollout order are in the
+[theme guide](docs/guide/orca-theme.md); the decision is [ADR-002](docs/adr/ADR-002-versioned-theme-contract.md).
+
+## Development
+
+```bash
+bun run lint
+bun run typecheck
+bun run build
+bun run test
+```
