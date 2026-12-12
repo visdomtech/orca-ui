@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.0](https://github.com/visdomtech/orca-ui/compare/v1.8.1...v1.9.0) (2026-12-12)
+
+
+### Features
+
+* **theme:** publish one versioned theme every Orca surface can inherit ([#48](https://github.com/visdomtech/orca-ui/issues/48)) ([d2f1f55](https://github.com/visdomtech/orca-ui/commit/d2f1f55f1fd389f13f5d13881dc1ffa9fb9ac2d4))
+
 ## 1.9.0 (2026-12-12)
 
 ### Features
