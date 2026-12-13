@@ -469,9 +469,9 @@ const tones = tonePalette(theme, mode); // tones.success.dot
 ```
 
 Don't use `activeTonePalette()` for this: after a theme or color-mode change it
-returns the previous colours until something else re-renders. Never compute tone colours at module scope or in a `useMemo` that
-leaves out `theme` and `mode`. Categorical series may use explicit colours
-chosen for the chart.
+returns the previous colours until something else re-renders. Never compute
+tone colours at module scope or in a `useMemo` that leaves out `theme` and
+`mode`. Categorical series may use explicit colours chosen for the chart.
 
 ## Typography
 
