@@ -24,6 +24,7 @@
       "require": "./dist/federation.cjs"
     },
     "./package.json": "./package.json",
+    "./DESIGN.md": "./DESIGN.md",
     "./role-audit-prompt": {
       "types": "./dist/roleAuditPrompt.d.ts",
       "import": "./dist/roleAuditPrompt.js"
@@ -43,13 +44,16 @@
   },
   "files": [
     "dist",
-    "scripts/orca-deps.mjs"
+    "scripts/orca-deps.mjs",
+    "DESIGN.md",
+    "docs/guide/orca-theme.md"
   ],
   "scripts": {
     "build": "tailwindcss -i src/styles.css -o src/_compiled.css --minify && tsup && tsup --config tsup.federation.config.ts && node scripts/build-theme-bootstrap.mjs",
     "lint": "eslint .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "design:check": "designmd lint DESIGN.md && vitest run src/designMd.test.ts",
     "showcase": "vite --config showcase/vite.config.ts",
     "showcase:build": "SHOWCASE_DEPLOY=docs vite build --config showcase/vite.config.ts",
     "prepublishOnly": "bun run typecheck && bun run test && bun run build"
@@ -81,6 +85,7 @@
   },
   "devDependencies": {
     "@ant-design/icons": "^6.3.4",
+    "@google/design.md": "0.5.0",
     "@module-federation/vite": "1.23.10",
     "@tailwindcss/cli": "^4.3.3",
     "@tanstack/react-query": "^5.62.0",

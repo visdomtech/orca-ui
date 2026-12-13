@@ -40,6 +40,18 @@ call sites keep compiling.
 The token list, document bounds, backend contract and rollout order are in the
 [theme guide](docs/guide/orca-theme.md); the decision is [ADR-002](docs/adr/ADR-002-versioned-theme-contract.md).
 
+## DESIGN.md
+
+[DESIGN.md](DESIGN.md) describes the design system to coding agents in the
+[DESIGN.md format](https://github.com/google-labs-code/design.md): the default theme's
+tokens (named after the `--orca-*` variables), plus the rules for layout, components,
+copy and what not to do. It ships in the package, so any app can point its agent at
+`node_modules/@doublefin/orca-ui/DESIGN.md`.
+
+`bun run design:check` lints it and checks that its values still match `DEFAULT_THEME`
+and `DENSITY_SCALE`; CI runs it. When you change the built-in theme or the density
+scale, update DESIGN.md in the same PR.
+
 ## Development
 
 ```bash
