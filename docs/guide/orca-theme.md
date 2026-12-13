@@ -2,7 +2,7 @@
 
 The theme is a versioned document published by the backend, compiled to `--orca-*` custom properties on `document.documentElement`. Every Orca surface — antd components, charts, the shell, hand-written layout — reads those properties, so one publish repaints the whole fleet without an app release.
 
-See [ADR-002](../adr/ADR-002-versioned-theme-contract.md) for the decision and rejected alternatives. The design rules and the default value of every token, written for coding agents, are in [DESIGN.md](../../DESIGN.md).
+See [ADR-002](https://github.com/visdomtech/orca-ui/blob/main/docs/adr/ADR-002-versioned-theme-contract.md) for the decision and rejected alternatives. The design rules and the default value of every token, written for coding agents, are in [DESIGN.md](../../DESIGN.md).
 
 ## Who mounts what
 
@@ -157,7 +157,7 @@ const stroke = tonePalette(theme, mode).success.dot;
 
 Read the palette while rendering, from the context. `activeTonePalette()` and orca-ui's internal `toneColor` read module state that `applyTheme` updates in an effect after the render, so a render caused by a theme or mode change sees the previous colours. Never compute tone colours at module scope or in a `useMemo` that leaves out `theme` and `mode`.
 
-This works in a remote because `@doublefin/orca-ui` is shared as a singleton ([ADR-001](../adr/ADR-001-orca-platform-federation.md)), so the remote's `useOrcaTheme` reads the host's provider.
+This works in a remote because `@doublefin/orca-ui` is shared as a singleton ([ADR-001](https://github.com/visdomtech/orca-ui/blob/main/docs/adr/ADR-001-orca-platform-federation.md)), so the remote's `useOrcaTheme` reads the host's provider.
 
 ## Build and inline the bootstrap
 
