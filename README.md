@@ -17,7 +17,7 @@ host injects it into the HTML shell before first paint. The kit exposes:
 | `OrcaStandaloneRoot` | Wraps a standalone entry point (`main.tsx`) in the built-in default theme with polling disabled. |
 | `parseTheme`, `parseThemeJSON`, `newestTheme`, `DEFAULT_THEME` | Contract types, validation and built-in defaults. |
 | `themeCssVars`, `applyThemeVars`, `DENSITY_SCALE` | Variable derivation and the single DOM writer. |
-| `tonePalette`, `activeTonePalette` | Tone colours for charts and custom renderers. |
+| `tonePalette`, `activeTonePalette` | Tone colours for charts and custom renderers. In React, call `tonePalette(theme, mode)` with `useOrcaTheme()` while rendering; `activeTonePalette()` lags one theme or mode change. |
 
 Rules:
 
