@@ -2,9 +2,8 @@
 
 Shared React component kit for Orca host pages and federated sub-apps. Components are
 antd v6 based and read the semantic `--orca-*` variables that the published theme writes
-on `document.documentElement`. Components that still read the deprecated `LIGHT_*` /
-`DARK_*` tables (`Chip`, `Banner`, `ExportMenu`, `UsersAccess`) stay light-only until
-that migration lands.
+on `document.documentElement`. Some components don't follow the theme yet; DESIGN.md
+lists them under Components → Known gaps.
 
 ## Theme contract
 
@@ -34,7 +33,7 @@ Rules:
   import it from application code.
 
 Deprecated exports (`orcaAntdLightTheme`, `orcaAntdDarkTheme`, `LIGHT_TONES`, `DARK_TONES`,
-`FONT_STACK`, `MONO_FONT_STACK`, `SERIES_PALETTE`) remain for one release so existing
+`FONT_STACK`, `MONO_FONT_STACK`) remain for one release so existing
 call sites keep compiling.
 
 The token list, document bounds, backend contract and rollout order are in the
@@ -49,8 +48,9 @@ copy and what not to do. It ships in the package, so any app can point its agent
 `node_modules/@doublefin/orca-ui/DESIGN.md`.
 
 `bun run design:check` lints it and checks that its colours, fonts, radii, spacing,
-modal widths and the button and table colours the antd theme sets still match the code;
-CI runs it. When you change the built-in theme, the density scale or a component's
+modal widths and the button and table colours the antd theme sets still match the code,
+that the values its prose repeats match its tokens, and that every `var(--orca-…, fallback)`
+in DESIGN.md, the theme guide and `src` falls back to the built-in default; CI runs it. When you change the built-in theme, the density scale or a component's
 look, update DESIGN.md in the same PR. The type scale, motion and the other component
 tokens have no single source in code, so the check can't see them: keep them in step
 by hand. Token names are part of the published package, so renaming or removing one

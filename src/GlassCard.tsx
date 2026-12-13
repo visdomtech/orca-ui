@@ -9,7 +9,7 @@ export interface GlassCardProps {
   style?: CSSProperties;
 }
 
-export function GlassCard({ children, padding = "var(--orca-card-padding, 20px)", borderRadius = "var(--orca-radius-lg, 16px)", style }: GlassCardProps) {
+export function GlassCard({ children, padding = "var(--orca-card-padding, 20px)", borderRadius = "var(--orca-radius-lg, 10px)", style }: GlassCardProps) {
   return (
     <div
       style={{

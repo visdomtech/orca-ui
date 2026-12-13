@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 const { Text } = Typography;
 
 /** Header gradient, derived from the published brand colour. */
-const BRAND = "var(--orca-color-brand, #4a5bba)";
+const BRAND = "var(--orca-color-brand, #3554E3)";
 const SURFACE = "var(--orca-color-surface, #ffffff)";
 const GRADIENT =
   `linear-gradient(135deg, ${BRAND} 0%, ` +

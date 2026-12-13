@@ -9,7 +9,7 @@
 
 import { theme as antdTheme, type ThemeConfig } from "antd";
 
-import { contrastOn, DENSITY_SCALE } from "./theme/css";
+import { contrastOn, DENSITY_SCALE, mix, themeCssVars } from "./theme/css";
 import { DEFAULT_THEME } from "./theme/default";
 import type { ColorMode, OrcaTheme } from "./theme/model";
 
@@ -22,6 +22,14 @@ export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
   // Segmented nests a 3px track gap at both sizes; derive the thumb from the
   // published radius instead of assuming antd's 6px default.
   const thumbRadius = Math.max(radius - 2, 0);
+  // Solid buttons use the theme's fills, not antd's algorithm: it derives its
+  // own hover and pressed shades, and the dark algorithm also remaps the brand.
+  const vars = themeCssVars(theme, mode);
+  // Danger has no hover or pressed tokens. Move away from its label colour so
+  // the label keeps its contrast in every state.
+  const dangerLabel = contrastOn(danger);
+  const awayFromLabel = dangerLabel === "#FFFFFF" ? "#000000" : "#FFFFFF";
+  const stateWeight = mode === "light" ? 0.12 : 0.16;
 
   return {
     // Derived tokens (fills, disabled text, spotlights, split lines) come from
@@ -69,8 +77,14 @@ export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
         primaryShadow: "none",
         defaultShadow: "none",
         primaryColor: contrastOn(brand),
+        colorPrimary: brand,
+        colorPrimaryHover: vars["--orca-color-brand-hover"],
+        colorPrimaryActive: vars["--orca-color-brand-active"],
         // antd's default is white, which is under WCAG AA on the default danger.
-        dangerColor: contrastOn(danger),
+        dangerColor: dangerLabel,
+        colorError: danger,
+        colorErrorHover: mix(danger, awayFromLabel, stateWeight),
+        colorErrorActive: mix(danger, awayFromLabel, stateWeight * 1.8),
         // Small buttons share the small-control height instead of squeezing
         // 14px text into a 24px box.
         contentFontSizeSM: 12,

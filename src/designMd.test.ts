@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { lint, type ResolvedDimension } from "@google/design.md/linter";
@@ -6,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { orcaAntdTheme } from "./antdTheme";
 import { MODAL_WIDTHS } from "./modalWidths";
-import { themeCssVars } from "./theme/css";
+import { DENSITY_SCALE, themeCssVars } from "./theme/css";
 import { DEFAULT_THEME } from "./theme/default";
 import type { ColorMode, Density } from "./theme/model";
 
@@ -18,17 +19,42 @@ import type { ColorMode, Density } from "./theme/model";
  * hand; see the README.
  */
 const designMdPath = fileURLToPath(new URL("../DESIGN.md", import.meta.url));
+const guidePath = fileURLToPath(new URL("../docs/guide/orca-theme.md", import.meta.url));
+const srcDir = fileURLToPath(new URL(".", import.meta.url));
+const repoDir = fileURLToPath(new URL("..", import.meta.url));
+const designMd = readFileSync(designMdPath, "utf8");
 // filePath lets the linter resolve the document's `@docs/...` references.
-const report = lint(readFileSync(designMdPath, "utf8"), { filePath: designMdPath });
+const report = lint(designMd, { filePath: designMdPath });
 const ds = report.designSystem;
+/** The prose after the YAML front matter. */
+const prose = designMd.slice(designMd.indexOf("\n---", 4) + 4);
 
 const px = (d: ResolvedDimension | undefined) => (d ? `${d.value}${d.unit}` : undefined);
 const hex = (value: unknown) => (value as { hex?: string } | undefined)?.hex?.toLowerCase();
 
+// Every variable themeCssVars writes falls in exactly one of these groups, so a
+// new variable fails "accounts for every theme variable" until it is documented.
+/** DESIGN.md spacing names for the DENSITY_SCALE fields; they match the --orca-* variables. */
+const SPACING: Record<keyof (typeof DENSITY_SCALE)[Density], string> = {
+  space1: "space-1",
+  space2: "space-2",
+  space3: "space-3",
+  space4: "space-4",
+  controlHeight: "control-height",
+  controlHeightSM: "control-height-sm",
+  controlHeightLG: "control-height-lg",
+  rowHeight: "row-height",
+  cardPadding: "card-padding",
+  formGap: "form-gap",
+  toolbarGap: "toolbar-gap",
+  containerPadding: "container-padding",
+  overlayPadding: "overlay-padding",
+};
+const RADIUS: Record<string, string> = { "--orca-radius-sm": "sm", "--orca-radius": "md", "--orca-radius-lg": "lg" };
+const FONT = new Set(["--orca-font-family", "--orca-font-mono", "--orca-font-size"]);
 /** rgba variables DESIGN.md names in prose instead of listing as tokens. */
 const PROSE_ONLY = new Set(["--orca-color-focus-ring", "--orca-shadow-overlay"]);
-const isSpacingVar = (name: string) =>
-  !PROSE_ONLY.has(name) && !/^--orca-(color|font|radius)(-|$)/.test(name);
+const isColorToken = (name: string) => name.startsWith("--orca-color-") && !PROSE_ONLY.has(name);
 
 describe("DESIGN.md", () => {
   it("lints without errors or warnings, including its file references", () => {
@@ -37,12 +63,19 @@ describe("DESIGN.md", () => {
     expect(report.findings.filter((f) => f.rule !== "token-summary")).toEqual([]);
   });
 
+  it("accounts for every theme variable", () => {
+    const spacing = new Set(Object.values(SPACING).map((name) => `--orca-${name}`));
+    const unaccounted = Object.keys(themeCssVars(DEFAULT_THEME, "light")).filter(
+      (name) => !isColorToken(name) && !PROSE_ONLY.has(name) && !(name in RADIUS) && !FONT.has(name) && !spacing.has(name),
+    );
+    expect(unaccounted).toEqual([]);
+    for (const name of PROSE_ONLY) expect(prose, name).toContain(name);
+  });
+
   it.each<ColorMode>(["light", "dark"])("lists every %s colour the theme writes, with the same value", (mode) => {
     const expected: Record<string, string> = {};
     for (const [name, value] of Object.entries(themeCssVars(DEFAULT_THEME, mode))) {
-      if (name.startsWith("--orca-color-") && !PROSE_ONLY.has(name)) {
-        expected[`${mode}.${name.slice("--orca-color-".length)}`] = value.toLowerCase();
-      }
+      if (isColorToken(name)) expected[`${mode}.${name.slice("--orca-color-".length)}`] = value.toLowerCase();
     }
     const actual: Record<string, string | undefined> = {};
     for (const [name, token] of ds.colors) {
@@ -58,6 +91,7 @@ describe("DESIGN.md", () => {
 
   it("uses the theme's font families and base size", () => {
     const family = (stack: string) => stack.split(",")[0].replace(/["']/g, "").trim();
+    expect(ds.typography.get("mono-sm"), "typography.mono-sm").toBeDefined();
     for (const [name, token] of ds.typography) {
       const stack = name.startsWith("mono-")
         ? DEFAULT_THEME.typography.monoFontFamily
@@ -70,20 +104,24 @@ describe("DESIGN.md", () => {
   });
 
   it("derives the radii from the theme's radius like --orca-radius-*", () => {
-    const vars = themeCssVars(DEFAULT_THEME, "light");
-    expect(px(ds.rounded.get("sm")), "rounded.sm").toBe(vars["--orca-radius-sm"]);
-    expect(px(ds.rounded.get("md")), "rounded.md").toBe(vars["--orca-radius"]);
-    expect(px(ds.rounded.get("lg")), "rounded.lg").toBe(vars["--orca-radius-lg"]);
+    const vars: Record<string, string> = themeCssVars(DEFAULT_THEME, "light");
+    expect([...ds.rounded.keys()].sort()).toEqual([...Object.values(RADIUS), "full"].sort());
+    for (const [name, token] of Object.entries(RADIUS)) {
+      expect(px(ds.rounded.get(token)), `rounded.${token}`).toBe(vars[name]);
+    }
+  });
+
+  it("groups spacing only as comfortable, compact and modal-width", () => {
+    expect([...ds.spacing.keys()].filter((k) => !/^(compact\.|modal-width\.)?[^.]+$/.test(k))).toEqual([]);
   });
 
   it.each<[Density, string]>([
     ["comfortable", ""],
     ["compact", "compact."],
   ])("lists exactly the %s density scale", (density, prefix) => {
+    const vars = themeCssVars({ ...DEFAULT_THEME, density }, "light");
     const expected: Record<string, string> = {};
-    for (const [name, value] of Object.entries(themeCssVars({ ...DEFAULT_THEME, density }, "light"))) {
-      if (isSpacingVar(name)) expected[`${prefix}${name.slice("--orca-".length)}`] = value;
-    }
+    for (const name of Object.values(SPACING)) expected[`${prefix}${name}`] = vars[`--orca-${name}`];
     const actual: Record<string, string | undefined> = {};
     for (const [name, token] of ds.spacing) {
       const inGroup = prefix ? name.startsWith(prefix) : !name.includes(".");
@@ -104,20 +142,72 @@ describe("DESIGN.md", () => {
     ["dark", "-dark"],
   ])("matches what the antd theme sets for buttons and tables in %s mode", (mode, suffix) => {
     const antd = orcaAntdTheme(DEFAULT_THEME, mode).components!;
+    const button = antd.Button!;
     const prop = (component: string, key: string) => ds.components.get(component)?.properties.get(key);
-    expect(hex(prop(`button-primary${suffix}`, "textColor")), "button-primary text").toBe(
-      String(antd.Button!.primaryColor).toLowerCase(),
-    );
-    expect(hex(prop(`button-danger${suffix}`, "textColor")), "button-danger text").toBe(
-      String(antd.Button!.dangerColor).toLowerCase(),
-    );
-    expect(hex(prop(`table-header${suffix}`, "backgroundColor")), "table-header background").toBe(
-      String(antd.Table!.headerBg).toLowerCase(),
-    );
+    const pairs: [string, string, unknown][] = [
+      [`button-primary${suffix}`, "backgroundColor", button.colorPrimary],
+      [`button-primary${suffix}-hover`, "backgroundColor", button.colorPrimaryHover],
+      [`button-primary${suffix}-active`, "backgroundColor", button.colorPrimaryActive],
+      [`button-primary${suffix}`, "textColor", button.primaryColor],
+      [`button-danger${suffix}`, "backgroundColor", button.colorError],
+      [`button-danger${suffix}`, "textColor", button.dangerColor],
+      [`table-header${suffix}`, "backgroundColor", antd.Table!.headerBg],
+    ];
+    for (const [component, key, value] of pairs) {
+      expect(hex(prop(component, key)), `${component} ${key}`).toBe(String(value).toLowerCase());
+    }
     if (mode === "light") {
       expect(px(prop("button-sm", "rounded") as ResolvedDimension), "button-sm rounded").toBe(
-        `${antd.Button!.borderRadiusSM}px`,
+        `${button.borderRadiusSM}px`,
       );
     }
+  });
+
+  it("repeats token values in the prose correctly", () => {
+    const light = themeCssVars(DEFAULT_THEME, "light");
+    const colours = [...prose.matchAll(/`([a-z-]+)`(?:,\s*|\s*\()(#[0-9A-Fa-f]{6})/g)];
+    expect(colours.length, "colour mentions found").toBeGreaterThanOrEqual(5);
+    for (const [, name, value] of colours) {
+      expect(value.toLowerCase(), `prose ${name}`).toBe(light[`--orca-color-${name}`]?.toLowerCase());
+    }
+
+    const modal = /`Modal` \(`size` ([^)]*)\)/.exec(prose)?.[1] ?? "";
+    expect(Object.fromEntries([...modal.matchAll(/(sm|md|lg|xl) (\d+)px/g)].map(([, s, w]) => [s, Number(w)]))).toEqual(
+      MODAL_WIDTHS,
+    );
+
+    const types = [...prose.matchAll(/\*\*([a-z-]+)(?:\*\*)? \((\d+)px, (\d+)/g)];
+    expect(types.length, "type-scale mentions found").toBe(ds.typography.size - 1); // mono-sm has no bullet
+    for (const [, name, size, weight] of types) {
+      const token = ds.typography.get(name);
+      expect([px(token?.fontSize), token?.fontWeight], `prose ${name}`).toEqual([`${size}px`, Number(weight)]);
+    }
+
+    const motions = [...prose.matchAll(/\*\*([a-z-]+) \((\d+ms)\)/g)];
+    expect(motions.length, "motion mentions found").toBe(ds.motion?.size);
+    for (const [, name, duration] of motions) {
+      expect(ds.motion?.get(name)?.duration, `prose ${name}`).toBe(duration);
+    }
+  });
+
+  it("uses the built-in default as every var() fallback in DESIGN.md, the guide and src", () => {
+    const vars: Record<string, string | undefined> = themeCssVars(DEFAULT_THEME, "light");
+    const files = [
+      designMdPath,
+      guidePath,
+      ...readdirSync(srcDir, { recursive: true, encoding: "utf8" })
+        .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$/.test(f))
+        .map((f) => join(srcDir, f)),
+    ];
+    const wrong: string[] = [];
+    for (const file of files) {
+      for (const [, name, fallback] of readFileSync(file, "utf8").matchAll(/var\((--orca-[a-z0-9-]+),\s*([^)]+?)\s*\)/g)) {
+        if (PROSE_ONLY.has(name)) continue;
+        if (vars[name]?.toLowerCase() !== fallback.toLowerCase()) {
+          wrong.push(`${relative(repoDir, file)}: ${name}, ${fallback}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 });

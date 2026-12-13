@@ -434,7 +434,7 @@ component never chooses a palette itself.
 - **Focus ring (`--orca-color-focus-ring`):** brand at 32% opacity, for focus
   outlines. It is an rgba value, so it is not in the token list; read the
   variable rather than using solid `brand`.
-- **Brand states:** `brand-hover`, `brand-active` for pressed and hovered
+- **Brand states:** `brand-hover` and `brand-active` for hovered and pressed
   primary controls; `brand-soft` for selected rows, soft buttons and
   highlights; `brand-contrast` for text and icons on a solid brand fill.
 - **Accent (`accent`, #8B6AD6):** a secondary highlight for AI and
@@ -471,7 +471,9 @@ const tones = tonePalette(theme, mode); // tones.success.dot
 Don't use `activeTonePalette()` for this: after a theme or color-mode change it
 returns the previous colours until something else re-renders. Never compute
 tone colours at module scope or in a `useMemo` that leaves out `theme` and
-`mode`. Categorical series may use explicit colours chosen for the chart.
+`mode`. `useOrcaTheme` throws outside a theme root, so wrap component tests and
+stories in `OrcaStandaloneRoot`. Categorical series may use explicit colours
+chosen for the chart.
 
 ## Typography
 
@@ -487,9 +489,10 @@ Read them from `--orca-font-family` and `--orca-font-mono`; the base size is
 - **body-strong (14px, 600):** table headers, empty-state titles, emphasis.
 - **label-md (14px, 500):** button labels and tab labels.
 - **label-sm (13px, 500):** chips and header metadata.
-- **body-sm (12px, 400):** help text, captions, small buttons.
+- **body-sm (12px, 400):** help text and captions.
 - **label-caps (11px, 600, uppercase, 0.08em tracking):** form section labels,
-  in `text-muted`. `KpiTile` draws its label the same way at weight 650.
+  in `text-muted`. `KpiTile` draws its label the same way at weight 650, with
+  0.04em tracking in the small size.
 - **kpi-value (28px, 700, tabular numbers):** the big number in a KPI tile;
   **kpi-value-sm** (18px, 600) for compact tiles.
 
@@ -630,8 +633,12 @@ mode:
   light-only colours. `StatusPill`, `FilterBar` and `CommentThread` render
   `Chip`, so they inherit this.
 - `EmptyState`, `PageHeader`, `FormSection`, `DetailRow`, `Menu`, `Toggle`,
-  `PeoplePicker`, `Tabs`, `Card` and `TwoPane` hard-code black-alpha text or
-  borders, which are faint or unreadable in dark mode.
+  `PeoplePicker`, `Tabs`, `Card`, `TwoPane` and `UserChip` hard-code black-alpha
+  text or borders, which are faint or unreadable in dark mode. `UserChip`'s
+  avatar is also antd blue rather than `brand`.
+- `TrendChart`, `Sparkline`, `MeterBar`, `DistributionBar`, `CohortCurve` and
+  `NotificationsTray` keep the previous tone colours after a theme or
+  color-mode change until something else re-renders them.
 
 Use them anyway and don't override their colours in your app: the fix belongs
 in orca-ui, and the tokens are the target.
@@ -644,7 +651,7 @@ in orca-ui, and the tokens are the target.
   **no** `ConfigProvider`; it inherits both from the host.
 - A sub-app's standalone `main.tsx` wraps the app in `OrcaStandaloneRoot` for
   local development. Only `main.tsx` does: inside `OrcaApp` it would overwrite
-  the host's published theme with the built-in default.
+  the host's published theme, and its cached copy, with the built-in default.
 
 ## Do's and Don'ts
 

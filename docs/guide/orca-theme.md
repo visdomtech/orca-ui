@@ -214,16 +214,16 @@ The `@doublefin/orca-ui` share is `strictVersion: true`, so order matters.
 | Theme never changes | Endpoint unreachable, unauthenticated, or returning an older `publishedOn` | Check the response and the document's `publishedOn`; republish with a later time |
 | A published document is ignored | It failed validation — bad hex, font list, `baseSizePx` or `radiusPx` bound | Compare against the bounds table; the client keeps the previous theme |
 | Colours stick to the built-in palette | Cache holds a document newer than the injected one | Clear `orca.theme.snapshot`; a rollback must carry a later `publishedOn` |
-| `useOrcaTheme must be used inside OrcaThemeProvider or OrcaStandaloneRoot` | Component rendered outside the root | Mount the root higher; remotes get it from the host |
+| `useOrcaTheme must be used inside OrcaThemeProvider or OrcaStandaloneRoot` | Component rendered outside the root: a test or story without a wrapper, a separate `createRoot`, or a remote whose orca-ui is not the host's singleton | Tests and stories: wrap in `OrcaStandaloneRoot`. Remotes: use `createOrcaFederationOptions()` and render inside the host's tree; never mount a root in `OrcaApp` |
 | Dark mode still shows light antd controls | A remote mounted its own `ConfigProvider` without the algorithm | Remove the nested provider |
 | Remote fails at startup with a `@doublefin/orca-ui` version error | Host is below the release floor | Deploy the host on `1.9.0` first |
-| Theme changes but charts keep old colours | orca-ui is not a singleton in that app | Use `createOrcaFederationOptions()` so the share is shared |
+| Theme changes but charts keep old colours | The chart reads `activeTonePalette()` (or is one of orca-ui's tone charts), which lags one change; or orca-ui is not a singleton in that app | Read `tonePalette(theme, mode)` with `useOrcaTheme()` while rendering; use `createOrcaFederationOptions()` so the share is shared |
 
 ## Current limits
 
 - The cache has no expiry. `newestTheme` compares `publishedOn`, so a rollback is only visible if the replacement document is published later than the one it replaces.
-- `Chip`, `Banner`, `ExportMenu` and `UsersAccess` still read the deprecated `LIGHT_*` tables and stay light-only until their migration lands in the one-release window.
-- `activeTonePalette()` and `toneColor()` read module state, which is correct only under the singleton share.
+- Several components don't follow the theme yet; [DESIGN.md](../../DESIGN.md) lists them under Components → Known gaps.
+- `activeTonePalette()` and the internal `toneColor()` read module state, which lags one theme or mode change and is correct only under the singleton share.
 - Density and typography only reach the tokens listed above and the components that consume them; layout CSS is untouched.
 - A host that skips the bootstrap still works, but the first paint uses the fallback literals until the provider's effect runs.
 - The theme module has no automated tests, per the repository rule; verification is this guide's checklist plus CI.
