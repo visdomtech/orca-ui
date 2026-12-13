@@ -449,9 +449,9 @@ neutral information. Don't use them for decoration or to tell categories
 apart.
 
 **Data colours** (chart series, heatmap buckets, department colours) are not
-chrome. For status-like series use `toneColor(token, "success")` or
-`activeTonePalette()` from orca-ui; categorical series may use explicit
-colours chosen for the chart.
+chrome. For status-like series use `activeTonePalette()` from orca-ui (for
+example `activeTonePalette().success.dot`), which follows the theme in force;
+categorical series may use explicit colours chosen for the chart.
 
 ## Typography
 
