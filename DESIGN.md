@@ -633,7 +633,6 @@ are the target.
   a sub-app's `OrcaApp`.
 - Don't build your own header, table, modal or status pill when orca-ui has
   one, and don't copy orca-ui components into an app.
-- Don't add MUI to a sub-app (the host still has MUI pages; sub-apps use
-  orca-ui only), and don't add glass, gradients or ambient backgrounds to
-  admin screens.
+- Don't add MUI: the host and the sub-apps are built on orca-ui and antd.
+  Don't add glass, gradients or ambient backgrounds to admin screens either.
 - Don't use colour as the only signal: pair status colour with a label or icon.
