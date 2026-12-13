@@ -69,6 +69,8 @@ export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
         primaryShadow: "none",
         defaultShadow: "none",
         primaryColor: contrastOn(brand),
+        // antd's default is white, which is under WCAG AA on the default danger.
+        dangerColor: contrastOn(danger),
         // Small buttons share the small-control height instead of squeezing
         // 14px text into a 24px box.
         contentFontSizeSM: 12,

@@ -46,14 +46,15 @@
     "dist",
     "scripts/orca-deps.mjs",
     "DESIGN.md",
-    "docs/guide/orca-theme.md"
+    "docs/guide/orca-theme.md",
+    "docs/adr"
   ],
   "scripts": {
     "build": "tailwindcss -i src/styles.css -o src/_compiled.css --minify && tsup && tsup --config tsup.federation.config.ts && node scripts/build-theme-bootstrap.mjs",
     "lint": "eslint .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "design:check": "designmd lint DESIGN.md && vitest run src/designMd.test.ts",
+    "design:check": "vitest run src/designMd.test.ts",
     "showcase": "vite --config showcase/vite.config.ts",
     "showcase:build": "SHOWCASE_DEPLOY=docs vite build --config showcase/vite.config.ts",
     "prepublishOnly": "bun run typecheck && bun run test && bun run build"

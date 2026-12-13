@@ -223,6 +223,13 @@ components:
   card-secondary-text-dark:
     backgroundColor: "{colors.dark.surface}"
     textColor: "{colors.dark.text-muted}"
+  panel-raised:
+    backgroundColor: "{colors.light.surface-raised}"
+    textColor: "{colors.light.text}"
+    rounded: "{rounded.md}"
+  panel-raised-dark:
+    backgroundColor: "{colors.dark.surface-raised}"
+    textColor: "{colors.dark.text}"
   section-label:
     textColor: "{colors.light.text-muted}"
     typography: "{typography.label-caps}"
@@ -231,7 +238,6 @@ components:
     textColor: "{colors.light.text}"
     typography: "{typography.kpi-value}"
     rounded: "{rounded.lg}"
-    padding: "{spacing.card-padding}"
   button-primary:
     backgroundColor: "{colors.light.brand}"
     textColor: "{colors.light.brand-contrast}"
@@ -272,7 +278,6 @@ components:
     backgroundColor: "{colors.dark.danger}"
     textColor: "{colors.dark.danger-contrast}"
   button-sm:
-    typography: "{typography.body-sm}"
     height: "{spacing.control-height-sm}"
     rounded: 5px
   input:
@@ -281,16 +286,15 @@ components:
     rounded: "{rounded.md}"
     height: "{spacing.control-height}"
   table-header:
-    backgroundColor: "{colors.light.surface-raised}"
+    backgroundColor: "{colors.light.canvas}"
     textColor: "{colors.light.text}"
     typography: "{typography.body-strong}"
   table-header-dark:
-    backgroundColor: "{colors.dark.surface-raised}"
+    backgroundColor: "{colors.dark.canvas}"
     textColor: "{colors.dark.text}"
   table-row:
     backgroundColor: "{colors.light.surface}"
     textColor: "{colors.light.text}"
-    height: "{spacing.row-height}"
   chip-success:
     backgroundColor: "{colors.light.success-soft}"
     textColor: "{colors.light.success-strong}"
@@ -327,6 +331,9 @@ components:
   chip-danger-dark:
     backgroundColor: "{colors.dark.danger-soft}"
     textColor: "{colors.dark.danger-strong}"
+  chip-danger-solid:
+    backgroundColor: "{colors.light.danger}"
+    textColor: "{colors.light.danger-contrast}"
   chip-danger-solid-dark:
     backgroundColor: "{colors.dark.danger}"
     textColor: "{colors.dark.danger-contrast}"
@@ -393,12 +400,14 @@ Two rules come before everything else:
    theme and can change any colour, font, radius or density without an app
    release. The values here are the built-in default and the fallback after the
    comma.
-2. **Build screens from `@doublefin/orca-ui` components.** They already read the
-   theme, support dark mode and follow density. Hand-written chrome is the
+2. **Build screens from `@doublefin/orca-ui` components.** They read the theme
+   and follow dark mode and density, apart from the gaps listed under
+   [Components](#components); use them anyway. Hand-written chrome is the
    exception.
 
 The full runtime contract (the published theme document, the bootstrap, color
-mode, troubleshooting) is in `@docs/guide/orca-theme.md`.
+mode, troubleshooting) is in `@docs/guide/orca-theme.md` (in an installed app:
+`node_modules/@doublefin/orca-ui/docs/guide/orca-theme.md`).
 
 ## Overview
 
@@ -421,8 +430,10 @@ component never chooses a palette itself.
 
 - **Brand (`brand`, #3554E3):** the one strong colour (`primary` in the tokens
   is an alias of it for design tools). Primary buttons, links,
-  the selected tab, focus rings, the sub-app header band. One primary action per
-  view.
+  the selected tab, the sub-app header band. One primary action per view.
+- **Focus ring (`--orca-color-focus-ring`):** brand at 32% opacity, for focus
+  outlines. It is an rgba value, so it is not in the token list; read the
+  variable rather than using solid `brand`.
 - **Brand states:** `brand-hover`, `brand-active` for pressed and hovered
   primary controls; `brand-soft` for selected rows, soft buttons and
   highlights; `brand-contrast` for text and icons on a solid brand fill.
@@ -430,8 +441,8 @@ component never chooses a palette itself.
   "new" moments, used sparingly. `accent-soft` is its tint.
 - **Canvas (`canvas`, #F6F5F2):** the warm page background behind cards.
 - **Surface (`surface`, #FFFFFF):** cards, tables, inputs, modals, drawers.
-  `surface-raised` is a slightly darker surface for table headers and hovered
-  rows.
+  `surface-raised` is a slightly darker surface for hovered rows and inset
+  panels you draw yourself. Table headers sit on `canvas`.
 - **Text (`text`, #1B1A17):** headings and body text. `text-muted` (#6B675F)
   for secondary text, captions, metadata and column labels.
 - **Border (`border`, #E9E6E0):** hairline borders and dividers.
@@ -449,9 +460,18 @@ neutral information. Don't use them for decoration or to tell categories
 apart.
 
 **Data colours** (chart series, heatmap buckets, department colours) are not
-chrome. For status-like series use `activeTonePalette()` from orca-ui (for
-example `activeTonePalette().success.dot`), which follows the theme in force;
-categorical series may use explicit colours chosen for the chart.
+chrome. For status-like series, read the palette for the theme in force while
+rendering:
+
+```tsx
+const { theme, mode } = useOrcaTheme();
+const tones = tonePalette(theme, mode); // tones.success.dot
+```
+
+Don't use `activeTonePalette()` for this: after a theme or color-mode change it
+returns the previous colours until something else re-renders. Never compute tone colours at module scope or in a `useMemo` that
+leaves out `theme` and `mode`. Categorical series may use explicit colours
+chosen for the chart.
 
 ## Typography
 
@@ -468,8 +488,8 @@ Read them from `--orca-font-family` and `--orca-font-mono`; the base size is
 - **label-md (14px, 500):** button labels and tab labels.
 - **label-sm (13px, 500):** chips and header metadata.
 - **body-sm (12px, 400):** help text, captions, small buttons.
-- **label-caps (11px, 600, uppercase, 0.08em tracking):** form section labels
-  and KPI labels, in `text-muted`.
+- **label-caps (11px, 600, uppercase, 0.08em tracking):** form section labels,
+  in `text-muted`. `KpiTile` draws its label the same way at weight 650.
 - **kpi-value (28px, 700, tabular numbers):** the big number in a KPI tile;
   **kpi-value-sm** (18px, 600) for compact tiles.
 
@@ -485,7 +505,7 @@ Every sub-app screen has the same frame:
    the signed-in user, admin "Preview as" and the app's tabs. Never build your
    own header.
 2. **Content area** on `canvas`, padded by `--orca-container-padding` (24px).
-3. **`PageHeader`** for the page title, description and the page's primary
+3. **`PageHeader`** for the page title, `subtitle` and the page's primary
    actions on the right.
 4. **Cards, tables and forms** stacked with `--orca-form-gap` (16px) between
    them.
@@ -495,7 +515,9 @@ Spacing follows the theme's **density**. The values above are `comfortable`
 published theme is compact. Always use the variables
 (`--orca-space-1` … `--orca-space-4`, `--orca-card-padding`,
 `--orca-form-gap`, `--orca-toolbar-gap`, `--orca-control-height`,
-`--orca-row-height`), so a density change reaches your screen.
+`--orca-row-height`), so a density change reaches your screen. `DataTable` is
+the exception for now: its rows follow its own `density` prop, not the
+published density.
 
 Structural sizes (sidebar widths, grid columns, breakpoints, viewport units) are
 layout, not density: keep them in CSS. Use `TwoPane`, `LeftRailWorkspace`,
@@ -510,12 +532,12 @@ Orca is **flat**. Hierarchy comes from the canvas/surface step and hairline
 
 - Cards and tables: `surface` on `canvas`, 1px `border`, no shadow or the
   barely-there antd default.
-- Hover on interactive cards (such as KPI tiles): `border-strong` plus a 1–2px
-  lift, using the `lift` motion.
+- Hover on interactive cards (such as KPI tiles): a `brand` border, a 1px lift
+  and a faint shadow, using the `lift` motion.
 - Overlays only (modals, drawers, popovers, menus): `--orca-shadow-overlay`.
-- No glass, blur, gradients or glow on sub-app screens. `GlassCard`,
-  `AmbientBackground` and `GradientText` exist for marketing-style surfaces, not
-  for admin pages.
+- No glass, blur, gradients or glow on sub-app screens. The one gradient is the
+  `SubAppHeader` band, which orca-ui draws. `GlassCard`, `AmbientBackground` and
+  `GradientText` exist for marketing-style surfaces, not for admin pages.
 
 ## Shapes
 
@@ -542,8 +564,8 @@ Motion is quick and quiet. It confirms a change; it never decorates.
   more.
 
 Nothing loops except loading skeletons and spinners. Animate `transform`,
-`opacity`, `color` and `border-color`, not layout properties. Respect
-`prefers-reduced-motion`.
+`opacity`, `color` and `border-color`, not layout properties; the one exception
+is a progress or meter bar's `width`. Respect `prefers-reduced-motion`.
 
 ## Voice & Content Strategy
 
@@ -568,22 +590,25 @@ The readers are HR people and managers, not engineers.
 
 ## Components
 
-All of these come from `@doublefin/orca-ui`. The live catalog with every
-variant is the orca-ui showcase at https://docs.doublefin.com/showcase/.
+All of these come from `@doublefin/orca-ui`, except the two that ship on a
+subpath and say so. The live catalog with every variant is the orca-ui showcase
+at https://docs.doublefin.com/showcase/.
 
 - **Frame:** `SubAppHeader` (header band and tabs), `PageHeader` (title and
-  actions), `TwoPane`, `LeftRailWorkspace`, `DetailLayout`, `DashboardShell`.
+  actions), `Card`, `Tabs` (tabs inside a page), `TwoPane`,
+  `LeftRailWorkspace`, `DetailLayout`, `DashboardShell`.
 - **Actions:** `Button` with `variant` `primary` (one per view), `soft`,
-  `secondary`, `ghost`, `danger` or `link`, and `size` `sm`, `md` or `lg`;
-  `Menu` and `MeatballMenu` for row actions; `SegmentedControl` for switching
-  views.
+  `secondary`, `ghost`, `danger` or `link`, and `size` `sm`, `md` or `lg`
+  (small buttons use 12px text, weight 500); `Menu` and `MeatballMenu` for row
+  actions; `SegmentedControl` for switching views.
 - **Data:** `DataTable` for lists of records (sorting, filtering, column
-  editing, export with `ExportMenu`), `AdminTable` for simple admin lists,
-  `KpiTile` and `KpiRow` for headline numbers, `TrendChart`, `Sparkline`,
-  `Heatmap`, `DistributionBar`, `MeterBar`, `OrgChart`, `Timeline`.
+  editing), with `ExportMenu` from `@doublefin/orca-ui/export-menu` for export;
+  `AdminTable` for simple admin lists; `KpiTile` and `KpiRow` for headline
+  numbers; `TrendChart`, `Sparkline`, `Heatmap`, `DistributionBar`, `MeterBar`,
+  `ProgressBar`, `Timeline`; `OrgChart` from `@doublefin/orca-ui/org-chart`.
 - **Status:** `Chip` (`tone` success, warning, danger, info, accent or
   neutral; `variant` tint, dot or solid) and `StatusPill` for record states;
-  `Banner` for page-level messages.
+  `Banner` and `CollapsibleBanner` for page-level messages.
 - **Forms:** `FormSection`, `Field`, `TextInput`, `TextArea`, `Select`,
   `NumberInput`, `Toggle`, `DateRangePicker`, `MonthYearPicker`,
   `PeoplePicker`, `FilterBar`, `Wizard`.
@@ -594,11 +619,22 @@ variant is the orca-ui showcase at https://docs.doublefin.com/showcase/.
 - **States:** `EmptyState`, `Skeleton`, `TableSkeleton`, `DetailSkeleton`.
 
 The component tokens above (`button-primary`, `chip-warning`, `card`, …)
-describe what these components render by default. Use them when you must style
-something orca-ui does not cover, so it still matches. `Chip`, `Banner`,
-`ExportMenu` and `UsersAccess` still read frozen light-only tables until their
-migration lands, so in dark mode they don't match the tokens yet; the tokens
-are the target.
+describe what these components render by default; `panel-raised` is for a
+hovered row or inset panel you draw yourself. Use them when you must style
+something orca-ui does not cover, so it still matches.
+
+**Known gaps.** Some components don't follow the theme yet, in either color
+mode:
+
+- `Chip`, `Banner`, `ExportMenu`, `UsersAccess` and `OrgChart` use fixed
+  light-only colours. `StatusPill`, `FilterBar` and `CommentThread` render
+  `Chip`, so they inherit this.
+- `EmptyState`, `PageHeader`, `FormSection`, `DetailRow`, `Menu`, `Toggle`,
+  `PeoplePicker`, `Tabs`, `Card` and `TwoPane` hard-code black-alpha text or
+  borders, which are faint or unreadable in dark mode.
+
+Use them anyway and don't override their colours in your app: the fix belongs
+in orca-ui, and the tokens are the target.
 
 **Mounting the theme:**
 
@@ -607,7 +643,8 @@ are the target.
 - A sub-app's `OrcaApp` (the federated entry) mounts **no** theme provider and
   **no** `ConfigProvider`; it inherits both from the host.
 - A sub-app's standalone `main.tsx` wraps the app in `OrcaStandaloneRoot` for
-  local development.
+  local development. Only `main.tsx` does: inside `OrcaApp` it would overwrite
+  the host's published theme with the built-in default.
 
 ## Do's and Don'ts
 
@@ -627,10 +664,11 @@ are the target.
   map theme colours to the variables in `@theme`, for example
   `--color-app-surface: var(--orca-color-surface, #FFFFFF)`.
 - Don't import `LIGHT_TONES`, `DARK_TONES`, `LIGHT_SURFACE`, `DARK_SURFACE`,
-  `FONT_STACK` or `SERIES_PALETTE` in new code; they are frozen pre-theme
-  values.
-- Don't mount `ConfigProvider`, `OrcaThemeProvider` or set antd `cssVar` inside
-  a sub-app's `OrcaApp`.
+  `CHIP_PALETTE`, `FONT_STACK`, `MONO_FONT_STACK`, `orcaAntdLightTheme` or
+  `orcaAntdDarkTheme` in new code; they are frozen built-in values that ignore
+  the published theme.
+- Don't mount `ConfigProvider`, `OrcaThemeProvider` or `OrcaStandaloneRoot`, or
+  set antd `cssVar`, inside a sub-app's `OrcaApp`.
 - Don't build your own header, table, modal or status pill when orca-ui has
   one, and don't copy orca-ui components into an app.
 - Don't add MUI: the host and the sub-apps are built on orca-ui and antd.

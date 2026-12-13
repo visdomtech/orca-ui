@@ -1,7 +1,9 @@
 import { Modal as AntModal } from "antd";
 import { useEffect, type ReactNode, type RefObject } from "react";
 
-export type ModalSize = "sm" | "md" | "lg" | "xl";
+import { MODAL_WIDTHS } from "./modalWidths";
+
+export type ModalSize = keyof typeof MODAL_WIDTHS;
 
 export interface ModalProps {
   open: boolean;
@@ -13,13 +15,6 @@ export interface ModalProps {
   dismissible?: boolean;
   children: ReactNode;
 }
-
-const SIZE_WIDTH: Record<ModalSize, number> = {
-  sm: 400,
-  md: 560,
-  lg: 760,
-  xl: 1024,
-};
 
 export function Modal({
   open,
@@ -42,7 +37,7 @@ export function Modal({
       open={open}
       onCancel={dismissible ? onClose : undefined}
       title={title}
-      width={SIZE_WIDTH[size]}
+      width={MODAL_WIDTHS[size]}
       footer={footer ?? null}
       closable={dismissible}
       maskClosable={dismissible}

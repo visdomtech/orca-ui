@@ -48,9 +48,13 @@ tokens (named after the `--orca-*` variables), plus the rules for layout, compon
 copy and what not to do. It ships in the package, so any app can point its agent at
 `node_modules/@doublefin/orca-ui/DESIGN.md`.
 
-`bun run design:check` lints it and checks that its values still match `DEFAULT_THEME`
-and `DENSITY_SCALE`; CI runs it. When you change the built-in theme or the density
-scale, update DESIGN.md in the same PR.
+`bun run design:check` lints it and checks that its colours, fonts, radii, spacing,
+modal widths and the button and table colours the antd theme sets still match the code;
+CI runs it. When you change the built-in theme, the density scale or a component's
+look, update DESIGN.md in the same PR. The type scale, motion and the other component
+tokens have no single source in code, so the check can't see them: keep them in step
+by hand. Token names are part of the published package, so renaming or removing one
+is a breaking change.
 
 ## Development
 

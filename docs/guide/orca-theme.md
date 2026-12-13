@@ -2,7 +2,7 @@
 
 The theme is a versioned document published by the backend, compiled to `--orca-*` custom properties on `document.documentElement`. Every Orca surface — antd components, charts, the shell, hand-written layout — reads those properties, so one publish repaints the whole fleet without an app release.
 
-See [ADR-002](../adr/ADR-002-versioned-theme-contract.md) for the decision and rejected alternatives.
+See [ADR-002](../adr/ADR-002-versioned-theme-contract.md) for the decision and rejected alternatives. The design rules and the default value of every token, written for coding agents, are in [DESIGN.md](../../DESIGN.md).
 
 ## Who mounts what
 
@@ -83,7 +83,8 @@ Everything below is written on `document.documentElement`. Read them with `var(-
 |---|---|
 | Brand | `--orca-color-brand`, `-brand-hover`, `-brand-active`, `-brand-soft`, `-brand-contrast` |
 | Accent | `--orca-color-accent`, `-accent-soft` |
-| Surfaces and ink | `--orca-color-canvas`, `-surface`, `-surface-raised`, `-text`, `-text-muted`, `-border`, `-border-strong`, `-focus-ring`, `-shadow-overlay` |
+| Surfaces and ink | `--orca-color-canvas`, `-surface`, `-surface-raised`, `-text`, `-text-muted`, `-border`, `-border-strong`, `-focus-ring` |
+| Shadow | `--orca-shadow-overlay` |
 | Status tones | `--orca-color-success`, `-warning`, `-danger`, `-info`, each with `-soft`, `-strong`, `-contrast` |
 | Type | `--orca-font-family`, `--orca-font-mono`, `--orca-font-size` |
 | Radius | `--orca-radius`, `--orca-radius-sm` (`radius − 2`), `--orca-radius-lg` (`radius + 4`) |
@@ -126,13 +127,13 @@ For CSS that cannot use a variable:
 
 ## Style a component
 
-Always pass the pre-theme literal as the fallback. The variable set only exists once a root has applied it; a component that renders before that — a standalone `main.tsx` on its first frame, a host that has not adopted the release — must still look right.
+Always pass the built-in default value as the fallback; [DESIGN.md](../../DESIGN.md) lists them. The variable set only exists once a root has applied it; a component that renders before that — a standalone `main.tsx` on its first frame, a host that has not adopted the release — must still look right.
 
 ```tsx
 <div
   style={{
     padding: "var(--orca-card-padding, 20px)",
-    borderRadius: "var(--orca-radius-lg, 16px)",
+    borderRadius: "var(--orca-radius-lg, 10px)",
     background: "var(--orca-color-surface, #FFFFFF)",
     color: "var(--orca-color-text, #1B1A17)",
   }}
@@ -142,22 +143,21 @@ Always pass the pre-theme literal as the fallback. The variable set only exists 
 Rules:
 
 - Chrome reads `--orca-*`. Data colours (a series, a heatmap bucket defined by the caller) stay explicit.
-- Never import `LIGHT_TONES`, `DARK_TONES`, `LIGHT_SURFACE` or `DARK_SURFACE` in new code; they are frozen pre-theme values.
+- Never import `LIGHT_TONES`, `DARK_TONES`, `LIGHT_SURFACE`, `DARK_SURFACE`, `CHIP_PALETTE`, `FONT_STACK`, `MONO_FONT_STACK`, `orcaAntdLightTheme` or `orcaAntdDarkTheme` in new code; they are frozen built-in values that ignore the published theme.
 - Never call antd `ConfigProvider` or set `cssVar` in a component. Root ownership belongs to the providers above.
 
 ## Charts
 
 ```tsx
-import { theme } from "antd";
-import { toneColor } from "@doublefin/orca-ui";
+import { tonePalette, useOrcaTheme } from "@doublefin/orca-ui";
 
-const { token } = theme.useToken();
-const stroke = toneColor(token, "success");
+const { theme, mode } = useOrcaTheme();
+const stroke = tonePalette(theme, mode).success.dot;
 ```
 
-`toneColor` reads the applied document through module state, so it never calls `getComputedStyle` and never re-measures. The `token` argument is accepted for signature compatibility and is not read. For a whole palette, call `activeTonePalette()`. `SERIES_PALETTE` still gives the tone order; it is deprecated because the colours now come from the document.
+Read the palette while rendering, from the context. `activeTonePalette()` and orca-ui's internal `toneColor` read module state that `applyTheme` updates in an effect after the render, so a render caused by a theme or mode change sees the previous colours. Never compute tone colours at module scope or in a `useMemo` that leaves out `theme` and `mode`.
 
-This works because `@doublefin/orca-ui` is shared as a singleton ([ADR-001](ADR-001-orca-platform-federation.md)). A remote with its own copy would read the built-in light tones.
+This works in a remote because `@doublefin/orca-ui` is shared as a singleton ([ADR-001](../adr/ADR-001-orca-platform-federation.md)), so the remote's `useOrcaTheme` reads the host's provider.
 
 ## Build and inline the bootstrap
 

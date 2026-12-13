@@ -45,6 +45,14 @@ describe("orcaAntdLightTheme small Button", () => {
   });
 });
 
+describe("orcaAntdLightTheme danger Button", () => {
+  it("writes the contrast colour on the danger fill instead of antd's white", () => {
+    // White on the default danger (#D65C4F) is 3.8:1, under WCAG AA.
+    renderInTheme();
+    expect(componentVars("btn")).toContain("--ant-button-danger-color:#14161A");
+  });
+});
+
 describe("orcaAntdLightTheme Segmented", () => {
   it("styles the track and thumb from the active theme's variables", () => {
     renderInTheme();
