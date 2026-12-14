@@ -49,9 +49,10 @@
 /*
  * A dark Menu's selected item sits on the brand fill. antd's token for its
  * label also colours a selected parent's title, which has no fill behind it,
- * so only the filled elements get the brand's contrast colour here.
+ * so only the filled elements get the brand's contrast colour here. A light
+ * submenu rendered inside a dark menu keeps antd's light colours.
  */
-.ant-menu-dark .ant-menu-item.ant-menu-item-selected:not(.ant-menu-item-danger),
+.ant-menu-dark .ant-menu-item.ant-menu-item-selected:not(.ant-menu-item-danger):not(.ant-menu-light .ant-menu-item),
 .ant-menu-dark.ant-menu-horizontal > .ant-menu-submenu-selected > .ant-menu-submenu-title {
   color: var(--orca-color-brand-contrast, #FFFFFF);
 }

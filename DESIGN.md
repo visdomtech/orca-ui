@@ -689,10 +689,10 @@ in orca-ui, and the tokens are the target.
 - Do use an orca-ui component when one exists; check the showcase first.
 - Do read every colour, font, radius and spacing value from `var(--orca-…)`
   with the default from this file as the fallback:
-  `var(--orca-color-surface, #FFFFFF)`. The one exception is inside antd's own
-  styling, where `brand-hover` and `brand-active` may fall back to antd's
-  `var(--ant-color-primary-hover)` and `var(--ant-color-primary-active)`, which
-  follow the color mode.
+  `var(--orca-color-surface, #FFFFFF)`. The one exception is orca-ui's own
+  stylesheet for antd, where `brand-hover` and `brand-active` fall back to
+  antd's `var(--ant-color-primary-hover)` and `var(--ant-color-primary-active)`,
+  which follow the color mode.
 - Do keep one primary button per view; other actions are `secondary`, `soft`
   or `ghost`.
 - Do pair status tints with their `-strong` text, and solid status fills with

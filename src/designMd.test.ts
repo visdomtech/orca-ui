@@ -55,7 +55,7 @@ const RADIUS: Record<string, string> = { "--orca-radius-sm": "sm", "--orca-radiu
 const FONT = new Set(["--orca-font-family", "--orca-font-mono", "--orca-font-size"]);
 /** rgba variables DESIGN.md names in prose instead of listing as tokens. */
 const PROSE_ONLY = new Set(["--orca-color-focus-ring", "--orca-shadow-overlay"]);
-/** Variables whose fallback may be antd's matching variable instead of a literal. */
+/** Variables whose fallback in src/styles.css may be antd's matching variable instead of a literal. */
 const ANTD_FALLBACKS: Record<string, string> = {
   "--orca-color-brand-hover": "var(--ant-color-primary-hover)",
   "--orca-color-brand-active": "var(--ant-color-primary-active)",
@@ -217,7 +217,7 @@ describe("DESIGN.md", () => {
         if (PROSE_ONLY.has(name)) continue;
         // antd's own variable for the same thing follows the mode; only these pairs.
         if (fallback.startsWith("var(--ant-")) {
-          if (ANTD_FALLBACKS[name] !== fallback) wrong.push(`${relative(repoDir, file)}: ${name}, ${fallback}`);
+          if (ANTD_FALLBACKS[name] !== fallback || !file.endsWith("styles.css")) wrong.push(`${relative(repoDir, file)}: ${name}, ${fallback}`);
           continue;
         }
         if (vars[name]?.toLowerCase() !== fallback.toLowerCase()) {

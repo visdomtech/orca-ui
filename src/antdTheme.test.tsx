@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { theme as antdTheme, ConfigProvider, Input, Menu, Segmented, Switch, Tag, Tour } from "antd";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -279,13 +279,17 @@ describe.each<ColorMode>(["light", "dark"])("brand fills as drawn in %s mode", (
   const brandLabel = `rgb(${[1, 3, 5].map((i) => parseInt(label.slice(i, i + 2), 16)).join(", ")})`;
 
   const rgb = (css: string) => css.match(/[\d.]+/g)!.map(Number);
+  /** Contrast of an element's text on the nearest background drawn behind it; both must be opaque. */
   const drawnContrast = (el: Element) => {
     const color = rgb(getComputedStyle(el).color);
     let bg: Element | null = el;
     while (bg && (getComputedStyle(bg).backgroundColor === "rgba(0, 0, 0, 0)" || !getComputedStyle(bg).backgroundColor)) {
       bg = bg.parentElement;
     }
-    const fill = bg ? rgb(getComputedStyle(bg).backgroundColor) : [255, 255, 255];
+    if (!bg) throw new Error(`no background behind ${el.textContent}`);
+    const fill = rgb(getComputedStyle(bg).backgroundColor);
+    // A translucent colour would need compositing; these checks only use opaque ones.
+    expect([color[3] ?? 1, fill[3] ?? 1], `alpha of ${el.textContent}`).toEqual([1, 1]);
     const hex = (c: number[]) => "#" + c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
     return contrast(hex(color), hex(fill));
   };
@@ -324,23 +328,46 @@ describe.each<ColorMode>(["light", "dark"])("brand fills as drawn in %s mode", (
     expect(getComputedStyle(locked).backgroundColor).not.toBe(getComputedStyle(on).backgroundColor);
   });
 
-  it("keeps every selected Menu item and parent title readable", () => {
+  it("keeps every selected Menu item and parent title readable", async () => {
     const items = [{ key: "p", label: "Parent", children: [{ key: "c", label: "Child" }] }, { key: "o", label: "Other" }];
     renderInMode(
       <>
         <Menu theme="dark" mode="inline" defaultOpenKeys={["p"]} selectedKeys={["c"]} items={items} />
         <Menu theme="dark" mode="horizontal" selectedKeys={["c"]} items={items} />
         <Menu theme="dark" mode="inline" selectedKeys={["o"]} items={items} />
+        <Menu theme="dark" mode="vertical" openKeys={["p"]} forceSubMenuRender selectedKeys={["c"]} items={items} />
       </>,
     );
+    await act(async () => {}); // lets the forced popup render
     const drawn = [
       ...document.querySelectorAll(".ant-menu-item-selected"),
       ...document.querySelectorAll(".ant-menu-submenu-selected > .ant-menu-submenu-title"),
     ];
-    expect(drawn.length).toBeGreaterThanOrEqual(4);
+    // Including the vertical menu's popup item.
+    expect(document.querySelector(".ant-menu-submenu-popup.ant-menu-dark .ant-menu-item-selected")).not.toBeNull();
+    expect(drawn.length).toBe(6);
     for (const el of drawn) {
       expect(drawnContrast(el), el.textContent ?? "").toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it("leaves a light submenu inside a dark Menu as antd draws a light Menu", async () => {
+    // getPopupContainer puts the light popup inside the dark menu's DOM.
+    const items = [
+      { key: "l", label: "Light", theme: "light" as const, children: [{ key: "lc", label: "Light child" }] },
+      { key: "o", label: "Other" },
+    ];
+    renderInMode(
+      <>
+        <Menu theme="dark" mode="vertical" openKeys={["l"]} forceSubMenuRender selectedKeys={["lc"]} items={items} getPopupContainer={(node) => node.parentElement!} />
+        <Menu theme="light" mode="inline" selectedKeys={["o"]} items={items} />
+      </>,
+    );
+    await act(async () => {});
+    const popupItem = document.querySelector(".ant-menu-dark .ant-menu-submenu-popup.ant-menu-light .ant-menu-item-selected")!;
+    const lightItem = document.querySelector(".ant-menu-root.ant-menu-light .ant-menu-item-selected")!;
+    expect(popupItem).not.toBeNull();
+    expect(getComputedStyle(popupItem).color).toBe(getComputedStyle(lightItem).color);
   });
 
   it("keeps the primary Tour's Prev and Next buttons readable", () => {
