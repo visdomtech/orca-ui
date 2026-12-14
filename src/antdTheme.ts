@@ -9,9 +9,45 @@
 
 import { theme as antdTheme, type MappingAlgorithm, type ThemeConfig } from "antd";
 
-import { contrastOn, DENSITY_SCALE, mix } from "./theme/css";
+import { contrastOn, DENSITY_SCALE, fillStates, mix } from "./theme/css";
 import { DEFAULT_THEME } from "./theme/default";
 import type { ColorMode, OrcaTheme } from "./theme/model";
+
+const brandAlgorithms = new Map<string, MappingAlgorithm>();
+
+/**
+ * antd's algorithm remaps the brand in dark mode and lightens link text on
+ * hover. This step keeps the theme's brand, and moves hovered and pressed brand
+ * text toward `text` so it stays readable on the surface. A nested provider
+ * that seeds its own primary colour keeps antd's result. One function per
+ * brand, text and mode: antd caches derived tokens by algorithm identity.
+ */
+function keepBrand(brand: string, text: string, mode: ColorMode): MappingAlgorithm {
+  const key = `${brand}|${text}|${mode}`;
+  let algorithm = brandAlgorithms.get(key);
+  if (!algorithm) {
+    const weight = mode === "light" ? 0.12 : 0.16;
+    const hover = mix(brand, text, weight);
+    const active = mix(brand, text, weight * 1.8);
+    algorithm = (seed, map) =>
+      seed.colorPrimary !== brand
+        ? map!
+        : {
+            ...map!,
+            colorPrimary: brand,
+            colorPrimaryHover: hover,
+            colorPrimaryActive: active,
+            colorPrimaryText: brand,
+            colorPrimaryTextHover: hover,
+            colorPrimaryTextActive: active,
+            colorLink: brand,
+            colorLinkHover: hover,
+            colorLinkActive: active,
+          };
+    brandAlgorithms.set(key, algorithm);
+  }
+  return algorithm;
+}
 
 /** Builds the antd theme for one contract document in one color mode. */
 export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
@@ -24,29 +60,13 @@ export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
   const thumbRadius = Math.max(radius - 2, 0);
   // The label colour on a solid brand fill; dark on the default dark brand.
   const brandLabel = contrastOn(brand);
-  // antd's algorithm remaps the brand in dark mode and lightens link text on
-  // hover. Keep the theme's brand, and move hovered and pressed brand text
-  // toward `text` so it stays readable on the surface.
-  const stateWeight = mode === "light" ? 0.12 : 0.16;
-  const brandHover = mix(brand, text, stateWeight);
-  const brandActive = mix(brand, text, stateWeight * 1.8);
-  const keepBrand: MappingAlgorithm = (_seed, map) => ({
-    ...map!,
-    colorPrimary: brand,
-    colorPrimaryHover: brandHover,
-    colorPrimaryActive: brandActive,
-    colorPrimaryText: brand,
-    colorPrimaryTextHover: brandHover,
-    colorPrimaryTextActive: brandActive,
-    colorLink: brand,
-    colorLinkHover: brandHover,
-    colorLinkActive: brandActive,
-  });
+  // Hovered and pressed brand fills that keep that label readable.
+  const brandFill = fillStates(brand, palette, mode);
 
   return {
     // Derived tokens (fills, disabled text, spotlights, split lines) come from
     // the algorithm; without switching it a dark palette keeps light values.
-    algorithm: [mode === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm, keepBrand],
+    algorithm: [mode === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm, keepBrand(brand, text, mode)],
     // The root provider owns CSS-variable mode. A nested provider that tried to
     // set it would fork the variable namespace, so remotes never call this.
     cssVar: { key: "orca" },
@@ -103,12 +123,25 @@ export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
         borderRadiusSM: Math.max(radius - 1, 0),
       },
       // Where antd draws text or a tick on the brand fill it uses white, which
-      // is under AA on a light brand such as the default dark one.
+      // is under AA on a light brand such as the default dark one. Switch and
+      // CheckableTag share their token with non-brand fills; styles.css
+      // colours those.
+      Calendar: { colorTextLightSolid: brandLabel },
+      Cascader: { colorWhite: brandLabel },
       Checkbox: { colorWhite: brandLabel },
       DatePicker: { colorTextLightSolid: brandLabel },
-      Radio: { buttonSolidCheckedColor: brandLabel, colorWhite: brandLabel },
+      Menu: { darkItemSelectedColor: brandLabel },
+      Radio: {
+        buttonSolidCheckedColor: brandLabel,
+        buttonSolidCheckedHoverBg: brandFill.hover,
+        buttonSolidCheckedActiveBg: brandFill.active,
+        colorWhite: brandLabel,
+      },
       Steps: { colorTextLightSolid: brandLabel },
-      Tree: { colorWhite: brandLabel },
+      // The primary Tour's Next button draws brand text on `colorWhite`.
+      Tour: { colorTextLightSolid: brandLabel, colorWhite: brandLabel },
+      Tree: { colorWhite: brandLabel, directoryNodeSelectedColor: brandLabel },
+      TreeSelect: { colorWhite: brandLabel },
       Segmented: {
         // Tracks and thumbs reference antd token variables so they follow the
         // active mode without a second theme object.

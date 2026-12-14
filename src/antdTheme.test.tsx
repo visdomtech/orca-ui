@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render } from "@testing-library/react";
-import { theme as antdTheme, ConfigProvider, Input, Segmented } from "antd";
+import { theme as antdTheme, ConfigProvider, Input, Segmented, Switch, Tag } from "antd";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -116,10 +116,37 @@ describe.each<ColorMode>(["light", "dark"])("orcaAntdTheme brand colours in %s m
       "Radio solid button": label("Radio", "buttonSolidCheckedColor"),
       "Radio dot": label("Radio", "colorWhite"),
       "Tree checkbox tick": label("Tree", "colorWhite"),
+      "DirectoryTree selected node": label("Tree", "directoryNodeSelectedColor"),
+      "TreeSelect tick": label("TreeSelect", "colorWhite"),
+      "Cascader tick": label("Cascader", "colorWhite"),
+      "Calendar selected day": label("Calendar", "colorTextLightSolid"),
+      "Menu theme=dark selected item": label("Menu", "darkItemSelectedColor"),
+      "Tour type=primary text": label("Tour", "colorTextLightSolid"),
+      // The primary Tour's Next button inverts: brand text on this colour.
+      "Tour type=primary Next button": label("Tour", "colorWhite"),
     };
     for (const [where, color] of Object.entries(labels)) {
       expect(contrast(color, global.colorPrimary), `${where} ${color}`).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it("fills the hovered and pressed checked solid Radio from the theme's fill states", () => {
+    const radio = components.Radio!;
+    expect([radio.buttonSolidCheckedHoverBg, radio.buttonSolidCheckedActiveBg]).toEqual([
+      vars["--orca-color-brand-hover"],
+      vars["--orca-color-brand-active"],
+    ]);
+  });
+
+  it("lets a nested provider's own primary colour through", () => {
+    // A nested ConfigProvider inherits the algorithm; its seed must still win.
+    const nested = antdTheme.getDesignToken({ ...config, token: { ...config.token, colorPrimary: "#D4380D" } });
+    expect(nested.colorPrimary.toUpperCase()).not.toBe(brand);
+  });
+
+  it("reuses one brand algorithm per theme, so antd's token cache is hit", () => {
+    const again = orcaAntdTheme(structuredClone(DEFAULT_THEME), mode);
+    expect((again.algorithm as unknown[])[1]).toBe((config.algorithm as unknown[])[1]);
   });
 });
 
@@ -138,14 +165,22 @@ describe("solid Button stylesheet", () => {
   const rule = (color: string) =>
     css.match(new RegExp(`\\.ant-btn\\.ant-btn-color-${color}\\.ant-btn-variant-solid\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
-  it.each([
-    ["primary", "brand"],
-    ["dangerous", "danger"],
-  ])("fills hovered and pressed %s buttons from the theme, with the light default as fallback", (color, tone) => {
+  it("fills hovered and pressed primary buttons from the theme, falling back to antd's brand states", () => {
+    // antd's primary states follow the mode; a light literal under a dark
+    // label would be unreadable where the theme variables are missing.
+    for (const state of ["hover", "active"]) {
+      expect(rule("primary")).toContain(
+        `--ant-btn-solid-bg-color-${state}: var(--orca-color-brand-${state}, var(--ant-color-primary-${state}));`,
+      );
+    }
+  });
+
+  it("fills hovered and pressed danger buttons from the theme, with the light default as fallback", () => {
+    // The danger label is dark in both modes, so the light shades stay readable.
     const light = themeCssVars(DEFAULT_THEME, "light");
     for (const state of ["hover", "active"]) {
-      const name = `--orca-color-${tone}-${state}` as const;
-      expect(rule(color).toLowerCase()).toContain(`--ant-btn-solid-bg-color-${state}: var(${name}, ${light[name]});`);
+      const name = `--orca-color-danger-${state}` as const;
+      expect(rule("dangerous").toLowerCase()).toContain(`--ant-btn-solid-bg-color-${state}: var(${name}, ${light[name]});`);
     }
   });
 
@@ -161,6 +196,58 @@ describe("solid Button stylesheet", () => {
       .match(/\)\.ant-btn\.ant-btn-variant-solid\{([^}]*)\}/)?.[1];
     expect(solid).toContain("--ant-btn-solid-bg-color-hover:var(--ant-btn-color-hover)");
     expect(solid).toContain("--ant-btn-solid-bg-color-active:var(--ant-btn-color-active)");
+  });
+});
+
+describe("brand label stylesheet", () => {
+  // antd colours these labels with tokens it also uses on non-brand fills
+  // (unchecked Switch track, solid preset Tags), so styles.css sets them.
+  const css = readFileSync(join(process.cwd(), "src", "styles.css"), "utf8");
+  const rules = Array.from(css.matchAll(/([^{}]+)\{([^}]*)\}/g), ([, selector, body]) => ({
+    selectors: selector.replace(/\/\*[\s\S]*?\*\/|@[^;]*;/g, "").split(",").map((s) => s.trim()).filter(Boolean),
+    body,
+  }));
+  /** Declarations of every rule with a selector the element matches. */
+  const declarationsFor = (el: Element) =>
+    rules.filter((r) => r.selectors.some((s) => el.matches(s))).map((r) => r.body).join(";");
+
+  it("writes brand-contrast on a checked Switch's label and leaves the unchecked one alone", () => {
+    const { container } = render(
+      <ConfigProvider theme={orcaAntdTheme(DEFAULT_THEME, "dark")}>
+        <Switch checked checkedChildren="On" unCheckedChildren="Off" />
+        <Switch checked={false} checkedChildren="On" unCheckedChildren="Off" />
+      </ConfigProvider>,
+    );
+    const [on, off] = Array.from(container.querySelectorAll(".ant-switch"));
+    const label = "color: var(--orca-color-brand-contrast, #FFFFFF)";
+    expect(declarationsFor(on.querySelector(".ant-switch-inner-checked")!)).toContain(label);
+    expect(declarationsFor(off.querySelector(".ant-switch-inner-unchecked")!)).not.toContain(label);
+  });
+
+  it("writes brand-contrast on a checked CheckableTag and fills its hover from the theme", () => {
+    const { container } = render(
+      <ConfigProvider theme={orcaAntdTheme(DEFAULT_THEME, "dark")}>
+        <Tag.CheckableTag checked>On</Tag.CheckableTag>
+        <Tag color="red" variant="solid">Solid</Tag>
+      </ConfigProvider>,
+    );
+    const [checked, solid] = Array.from(container.querySelectorAll(".ant-tag"));
+    const declarations = declarationsFor(checked);
+    expect(declarations).toContain("color: var(--orca-color-brand-contrast, #FFFFFF)");
+    expect(rules.some((r) => r.selectors.some((s) => s.endsWith(":hover")) && r.body.includes("--orca-color-brand-hover"))).toBe(true);
+    expect(declarationsFor(solid)).toBe("");
+  });
+
+  it("matches the solid buttons antd renders", () => {
+    const { container } = render(
+      <ConfigProvider theme={orcaAntdLightTheme}>
+        <Button variant="primary">Save</Button>
+        <Button variant="danger">Delete</Button>
+      </ConfigProvider>,
+    );
+    for (const button of Array.from(container.querySelectorAll("button"))) {
+      expect(declarationsFor(button), button.textContent ?? "").toContain("--ant-btn-solid-bg-color-hover");
+    }
   });
 });
 

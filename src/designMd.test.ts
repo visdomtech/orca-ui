@@ -207,8 +207,10 @@ describe("DESIGN.md", () => {
     ];
     const wrong: string[] = [];
     for (const file of files) {
-      for (const [, name, fallback] of readFileSync(file, "utf8").matchAll(/var\((--orca-[a-z0-9-]+),\s*([^)]+?)\s*\)/g)) {
-        if (PROSE_ONLY.has(name)) continue;
+      const uses = readFileSync(file, "utf8").matchAll(/var\((--orca-[a-z0-9-]+),\s*(var\(--ant-[a-z0-9-]+\)|[^)]+?)\s*\)/g);
+      for (const [, name, fallback] of uses) {
+        // Falling back to antd's own variable for the same thing follows the mode.
+        if (PROSE_ONLY.has(name) || fallback.startsWith("var(--ant-")) continue;
         if (vars[name]?.toLowerCase() !== fallback.toLowerCase()) {
           wrong.push(`${relative(repoDir, file)}: ${name}, ${fallback}`);
         }

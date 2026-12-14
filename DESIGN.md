@@ -453,7 +453,8 @@ component never chooses a palette itself.
 - **Brand states:** `brand-hover` and `brand-active` for hovered and pressed
   solid brand fills. They move away from `brand-contrast`, so the label stays
   readable in every state. `brand-soft` is for selected rows, soft buttons and
-  highlights; `brand-contrast` for text and icons on a solid brand fill.
+  highlights; `brand-contrast` for text and icons on a solid brand fill,
+  including antd's ticks, radio dots, selected days and checked switches.
 - **Accent (`accent`, #8B6AD6):** a secondary highlight for AI and
   "new" moments, used sparingly. `accent-soft` is its tint.
 - **Canvas (`canvas`, #F6F5F2):** the warm page background behind cards.
@@ -665,6 +666,9 @@ mode:
   `info`, which is the brand blue by default). Outlined, text and link danger
   buttons colour their text with antd's own danger shades, which are under AA
   at rest and on hover in light mode, and when pressed in dark mode.
+- orca-ui's stylesheet sets the solid button fills and the checked `Switch`
+  and `CheckableTag` labels by antd's default `ant` class prefix. An app that
+  sets `ConfigProvider`'s `prefixCls` keeps antd's own colours there.
 
 Use them anyway and don't override their colours in your app: the fix belongs
 in orca-ui, and the tokens are the target.

@@ -120,13 +120,19 @@ function toneVars(name: string, color: string, palette: ThemePalette): ThemeVars
  * label colour, so the label keeps its contrast in every state: toward `text`
  * when the label contrasts with `text`, otherwise toward `surface`.
  */
-function fillStateVars(name: string, color: string, palette: ThemePalette, mode: ColorMode): ThemeVars {
+export function fillStates(
+  color: string,
+  palette: ThemePalette,
+  mode: ColorMode,
+): { hover: string; active: string } {
   const weight = mode === "light" ? 0.12 : 0.16;
   const away = contrastOn(palette.text) === contrastOn(color) ? palette.text : palette.surface;
-  return {
-    [`--orca-color-${name}-hover`]: mix(color, away, weight),
-    [`--orca-color-${name}-active`]: mix(color, away, weight * 1.8),
-  } as ThemeVars;
+  return { hover: mix(color, away, weight), active: mix(color, away, weight * 1.8) };
+}
+
+function fillStateVars(name: string, color: string, palette: ThemePalette, mode: ColorMode): ThemeVars {
+  const { hover, active } = fillStates(color, palette, mode);
+  return { [`--orca-color-${name}-hover`]: hover, [`--orca-color-${name}-active`]: active } as ThemeVars;
 }
 
 /**
