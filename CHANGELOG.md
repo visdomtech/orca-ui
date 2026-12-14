@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.0](https://github.com/visdomtech/orca-ui/compare/v1.9.0...v1.10.0) (2026-12-14)
+
+
+### Features
+
+* **design:** ship DESIGN.md and align antd's brand, buttons and fallbacks with the theme ([#50](https://github.com/visdomtech/orca-ui/issues/50)) ([1d5089b](https://github.com/visdomtech/orca-ui/commit/1d5089b548efab1bf6fe597db09304a90d68cb27))
+
 ## [1.9.0](https://github.com/visdomtech/orca-ui/compare/v1.8.1...v1.9.0) (2026-12-12)
 
 
