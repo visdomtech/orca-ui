@@ -27,20 +27,45 @@
  * the brand fill with a token antd also uses on other fills (the unchecked
  * track, solid preset tags), so the theme cannot set it for these alone. The
  * tag's hovered and pressed fills move away from the label, as buttons do.
+ * Disabled tags keep antd's disabled colours.
  */
 .ant-switch.ant-switch-checked .ant-switch-inner .ant-switch-inner-checked {
   color: var(--orca-color-brand-contrast, #FFFFFF);
 }
 
-.ant-tag.ant-tag-checkable.ant-tag-checkable-checked {
+.ant-tag.ant-tag-checkable.ant-tag-checkable-checked:not(.ant-tag-checkable-disabled) {
   color: var(--orca-color-brand-contrast, #FFFFFF);
 }
 
-.ant-tag.ant-tag-checkable.ant-tag-checkable-checked:hover {
+.ant-tag.ant-tag-checkable.ant-tag-checkable-checked:not(.ant-tag-checkable-disabled):hover {
   background-color: var(--orca-color-brand-hover, #324DCB);
 }
 
-.ant-tag.ant-tag-checkable:active {
+.ant-tag.ant-tag-checkable:not(.ant-tag-checkable-disabled):active {
   color: var(--orca-color-brand-contrast, #FFFFFF);
   background-color: var(--orca-color-brand-active, #2F47B7);
+}
+
+/*
+ * A dark Menu's selected item sits on the brand fill. antd's token for its
+ * label also colours a selected parent's title, which has no fill behind it,
+ * so only the filled elements get the brand's contrast colour here.
+ */
+.ant-menu-dark .ant-menu-item.ant-menu-item-selected:not(.ant-menu-item-danger),
+.ant-menu-dark.ant-menu-horizontal > .ant-menu-submenu-selected > .ant-menu-submenu-title {
+  color: var(--orca-color-brand-contrast, #FFFFFF);
+}
+
+/*
+ * The primary Tour's Prev and Next buttons are antd buttons, which re-declare
+ * antd's global variables, so the Tour's own overrides don't reach them.
+ * Next draws brand text on `colorWhite`; Prev draws `colorTextLightSolid` on
+ * the brand.
+ */
+.ant-tour.ant-tour-primary .ant-tour-next-btn {
+  --ant-color-white: var(--orca-color-brand-contrast, #FFFFFF);
+}
+
+.ant-tour.ant-tour-primary .ant-tour-prev-btn {
+  --ant-color-text-light-solid: var(--orca-color-brand-contrast, #FFFFFF);
 }

@@ -666,8 +666,9 @@ mode:
   `info`, which is the brand blue by default). Outlined, text and link danger
   buttons colour their text with antd's own danger shades, which are under AA
   at rest and on hover in light mode, and when pressed in dark mode.
-- orca-ui's stylesheet sets the solid button fills and the checked `Switch`
-  and `CheckableTag` labels by antd's default `ant` class prefix. An app that
+- orca-ui's stylesheet sets the solid button fills, the checked `Switch` and
+  `CheckableTag` labels, the dark `Menu`'s selected item and the primary
+  `Tour`'s buttons by antd's default `ant` class prefix. An app that
   sets `ConfigProvider`'s `prefixCls` keeps antd's own colours there.
 
 Use them anyway and don't override their colours in your app: the fix belongs
@@ -688,7 +689,10 @@ in orca-ui, and the tokens are the target.
 - Do use an orca-ui component when one exists; check the showcase first.
 - Do read every colour, font, radius and spacing value from `var(--orca-…)`
   with the default from this file as the fallback:
-  `var(--orca-color-surface, #FFFFFF)`.
+  `var(--orca-color-surface, #FFFFFF)`. The one exception is inside antd's own
+  styling, where `brand-hover` and `brand-active` may fall back to antd's
+  `var(--ant-color-primary-hover)` and `var(--ant-color-primary-active)`, which
+  follow the color mode.
 - Do keep one primary button per view; other actions are `secondary`, `soft`
   or `ghost`.
 - Do pair status tints with their `-strong` text, and solid status fills with

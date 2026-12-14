@@ -55,6 +55,11 @@ const RADIUS: Record<string, string> = { "--orca-radius-sm": "sm", "--orca-radiu
 const FONT = new Set(["--orca-font-family", "--orca-font-mono", "--orca-font-size"]);
 /** rgba variables DESIGN.md names in prose instead of listing as tokens. */
 const PROSE_ONLY = new Set(["--orca-color-focus-ring", "--orca-shadow-overlay"]);
+/** Variables whose fallback may be antd's matching variable instead of a literal. */
+const ANTD_FALLBACKS: Record<string, string> = {
+  "--orca-color-brand-hover": "var(--ant-color-primary-hover)",
+  "--orca-color-brand-active": "var(--ant-color-primary-active)",
+};
 const isColorToken = (name: string) => name.startsWith("--orca-color-") && !PROSE_ONLY.has(name);
 
 describe("DESIGN.md", () => {
@@ -209,8 +214,12 @@ describe("DESIGN.md", () => {
     for (const file of files) {
       const uses = readFileSync(file, "utf8").matchAll(/var\((--orca-[a-z0-9-]+),\s*(var\(--ant-[a-z0-9-]+\)|[^)]+?)\s*\)/g);
       for (const [, name, fallback] of uses) {
-        // Falling back to antd's own variable for the same thing follows the mode.
-        if (PROSE_ONLY.has(name) || fallback.startsWith("var(--ant-")) continue;
+        if (PROSE_ONLY.has(name)) continue;
+        // antd's own variable for the same thing follows the mode; only these pairs.
+        if (fallback.startsWith("var(--ant-")) {
+          if (ANTD_FALLBACKS[name] !== fallback) wrong.push(`${relative(repoDir, file)}: ${name}, ${fallback}`);
+          continue;
+        }
         if (vars[name]?.toLowerCase() !== fallback.toLowerCase()) {
           wrong.push(`${relative(repoDir, file)}: ${name}, ${fallback}`);
         }

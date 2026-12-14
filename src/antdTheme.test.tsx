@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render } from "@testing-library/react";
-import { theme as antdTheme, ConfigProvider, Input, Segmented, Switch, Tag } from "antd";
+import { theme as antdTheme, ConfigProvider, Input, Menu, Segmented, Switch, Tag, Tour } from "antd";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -10,6 +10,7 @@ import { orcaAntdLightTheme, orcaAntdTheme } from "./antdTheme";
 import { themeCssVars } from "./theme/css";
 import { DEFAULT_THEME } from "./theme/default";
 import type { ColorMode } from "./theme/model";
+import type { ReactNode } from "react";
 
 afterEach(cleanup);
 
@@ -120,10 +121,7 @@ describe.each<ColorMode>(["light", "dark"])("orcaAntdTheme brand colours in %s m
       "TreeSelect tick": label("TreeSelect", "colorWhite"),
       "Cascader tick": label("Cascader", "colorWhite"),
       "Calendar selected day": label("Calendar", "colorTextLightSolid"),
-      "Menu theme=dark selected item": label("Menu", "darkItemSelectedColor"),
       "Tour type=primary text": label("Tour", "colorTextLightSolid"),
-      // The primary Tour's Next button inverts: brand text on this colour.
-      "Tour type=primary Next button": label("Tour", "colorWhite"),
     };
     for (const [where, color] of Object.entries(labels)) {
       expect(contrast(color, global.colorPrimary), `${where} ${color}`).toBeGreaterThanOrEqual(4.5);
@@ -269,5 +267,87 @@ describe("orcaAntdLightTheme Segmented", () => {
     expect(padding).toBeGreaterThan(0);
     expect(px("border-radius")).toBe(px("border-radius-sm") + padding); // md track = md thumb + padding
     expect(px("border-radius-sm")).toBe(px("border-radius-xs") + padding); // sm track = sm thumb + padding
+  });
+});
+
+describe.each<ColorMode>(["light", "dark"])("brand fills as drawn in %s mode", (mode) => {
+  // Reads the colours jsdom computes with styles.css loaded, so a token that
+  // antd also uses elsewhere, or a variable a nested antd element re-declares,
+  // shows up as the colour the user sees.
+  const stylesheet = readFileSync(join(process.cwd(), "src", "styles.css"), "utf8").replace(/@import[^;]*;/g, "");
+  const label = themeCssVars(DEFAULT_THEME, mode)["--orca-color-brand-contrast"];
+  const brandLabel = `rgb(${[1, 3, 5].map((i) => parseInt(label.slice(i, i + 2), 16)).join(", ")})`;
+
+  const rgb = (css: string) => css.match(/[\d.]+/g)!.map(Number);
+  const drawnContrast = (el: Element) => {
+    const color = rgb(getComputedStyle(el).color);
+    let bg: Element | null = el;
+    while (bg && (getComputedStyle(bg).backgroundColor === "rgba(0, 0, 0, 0)" || !getComputedStyle(bg).backgroundColor)) {
+      bg = bg.parentElement;
+    }
+    const fill = bg ? rgb(getComputedStyle(bg).backgroundColor) : [255, 255, 255];
+    const hex = (c: number[]) => "#" + c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+    return contrast(hex(color), hex(fill));
+  };
+
+  function renderInMode(children: ReactNode) {
+    const style = document.createElement("style");
+    style.textContent = stylesheet;
+    style.dataset.orcaTest = "";
+    document.head.append(style);
+    for (const [name, value] of Object.entries(themeCssVars(DEFAULT_THEME, mode))) {
+      document.documentElement.style.setProperty(name, value);
+    }
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    render(<ConfigProvider theme={orcaAntdTheme(DEFAULT_THEME, mode)}>{children}</ConfigProvider>);
+  }
+  afterEach(() => {
+    document.querySelectorAll("style[data-orca-test]").forEach((s) => s.remove());
+    document.documentElement.removeAttribute("style");
+  });
+
+  it("keeps a disabled checkable tag looking disabled", () => {
+    renderInMode(
+      <>
+        <Tag.CheckableTag checked>On</Tag.CheckableTag>
+        <Tag.CheckableTag checked disabled>Locked</Tag.CheckableTag>
+      </>,
+    );
+    const [on, locked] = Array.from(document.querySelectorAll(".ant-tag"));
+    expect(getComputedStyle(on).color).toBe(brandLabel);
+    expect(getComputedStyle(locked).color).not.toBe(brandLabel);
+    // antd's disabled fill, not the brand.
+    expect(getComputedStyle(locked).backgroundColor).not.toBe(getComputedStyle(on).backgroundColor);
+  });
+
+  it("keeps every selected Menu item and parent title readable", () => {
+    const items = [{ key: "p", label: "Parent", children: [{ key: "c", label: "Child" }] }, { key: "o", label: "Other" }];
+    renderInMode(
+      <>
+        <Menu theme="dark" mode="inline" defaultOpenKeys={["p"]} selectedKeys={["c"]} items={items} />
+        <Menu theme="dark" mode="horizontal" selectedKeys={["c"]} items={items} />
+        <Menu theme="dark" mode="inline" selectedKeys={["o"]} items={items} />
+      </>,
+    );
+    const drawn = [
+      ...document.querySelectorAll(".ant-menu-item-selected"),
+      ...document.querySelectorAll(".ant-menu-submenu-selected > .ant-menu-submenu-title"),
+    ];
+    expect(drawn.length).toBeGreaterThanOrEqual(4);
+    for (const el of drawn) {
+      expect(drawnContrast(el), el.textContent ?? "").toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps the primary Tour's Prev and Next buttons readable", () => {
+    renderInMode(<Tour open current={1} type="primary" steps={[{ title: "A" }, { title: "B" }, { title: "C" }]} />);
+    for (const cls of ["ant-tour-prev-btn", "ant-tour-next-btn"]) {
+      const button = document.querySelector(`.${cls}`)!;
+      expect(drawnContrast(button), cls).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

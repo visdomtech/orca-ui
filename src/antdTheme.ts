@@ -123,14 +123,13 @@ export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
         borderRadiusSM: Math.max(radius - 1, 0),
       },
       // Where antd draws text or a tick on the brand fill it uses white, which
-      // is under AA on a light brand such as the default dark one. Switch and
-      // CheckableTag share their token with non-brand fills; styles.css
-      // colours those.
+      // is under AA on a light brand such as the default dark one. Switch,
+      // CheckableTag and the dark Menu share their token with non-brand fills;
+      // styles.css colours those.
       Calendar: { colorTextLightSolid: brandLabel },
       Cascader: { colorWhite: brandLabel },
       Checkbox: { colorWhite: brandLabel },
       DatePicker: { colorTextLightSolid: brandLabel },
-      Menu: { darkItemSelectedColor: brandLabel },
       Radio: {
         buttonSolidCheckedColor: brandLabel,
         buttonSolidCheckedHoverBg: brandFill.hover,
@@ -138,7 +137,8 @@ export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
         colorWhite: brandLabel,
       },
       Steps: { colorTextLightSolid: brandLabel },
-      // The primary Tour's Next button draws brand text on `colorWhite`.
+      // The primary Tour's section text, close icon and indicators. Its Next
+      // button hover derives from `colorWhite`; styles.css colours both buttons.
       Tour: { colorTextLightSolid: brandLabel, colorWhite: brandLabel },
       Tree: { colorWhite: brandLabel, directoryNodeSelectedColor: brandLabel },
       TreeSelect: { colorWhite: brandLabel },

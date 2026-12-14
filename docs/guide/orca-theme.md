@@ -216,7 +216,7 @@ The `@doublefin/orca-ui` share is `strictVersion: true`, so order matters.
 | Colours stick to the built-in palette | Cache holds a document newer than the injected one | Clear `orca.theme.snapshot`; a rollback must carry a later `publishedOn` |
 | `useOrcaTheme must be used inside OrcaThemeProvider or OrcaStandaloneRoot` | Component rendered outside the root: a test or story without a wrapper, a separate `createRoot`, or a remote whose orca-ui is not the host's singleton | Tests and stories: wrap in `OrcaStandaloneRoot`. Remotes: use `createOrcaFederationOptions()` and render inside the host's tree; never mount a root in `OrcaApp` |
 | Dark mode still shows light antd controls | A remote mounted its own `ConfigProvider` without the algorithm | Remove the nested provider |
-| Solid button hover, checked switch or checkable tag keeps antd's colours | The app sets `ConfigProvider`'s `prefixCls`; orca-ui's stylesheet names antd's default `ant` classes | Keep the default prefix |
+| Solid button hover, checked switch or checkable tag, dark menu selection or primary tour buttons keep antd's colours | The app sets `ConfigProvider`'s `prefixCls`; orca-ui's stylesheet names antd's default `ant` classes | Keep the default prefix |
 | Remote fails at startup with a `@doublefin/orca-ui` version error | Host is below the release floor | Deploy the host on `1.9.0` first |
 | Theme changes but charts keep old colours | The chart reads `activeTonePalette()` (or is one of orca-ui's tone charts), which lags one change; or orca-ui is not a singleton in that app | Read `tonePalette(theme, mode)` with `useOrcaTheme()` while rendering; use `createOrcaFederationOptions()` so the share is shared |
 
