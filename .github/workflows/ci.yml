@@ -25,5 +25,7 @@ jobs:
       run: bun run lint
     - name: Typecheck
       run: bun run typecheck
+    - name: Check DESIGN.md
+      run: bun run design:check
     - name: Build
       run: bun run build

@@ -115,9 +115,19 @@ export function parseTheme(value: unknown): OrcaTheme | null {
   if (!typography) return null;
   const { fontFamily, monoFontFamily, baseSizePx } = typography;
   if (!isFontList(fontFamily) || !isFontList(monoFontFamily)) return null;
-  if (typeof baseSizePx !== "number" || baseSizePx < 12 || baseSizePx > 20) return null;
-  if (typeof doc.radiusPx !== "number" || doc.radiusPx < 0 || doc.radiusPx > 32) return null;
+  if (!inRange(baseSizePx, BASE_SIZE_PX)) return null;
+  if (!inRange(doc.radiusPx, RADIUS_PX)) return null;
   return doc as OrcaTheme;
+}
+
+/** The base font size parseTheme accepts, in px. */
+export const BASE_SIZE_PX = { min: 12, max: 20 } as const;
+/** The corner radius parseTheme accepts, in px. */
+export const RADIUS_PX = { min: 0, max: 32 } as const;
+
+/** True for a number within `range`, ends included. */
+export function inRange(value: unknown, range: { min: number; max: number }): value is number {
+  return typeof value === "number" && value >= range.min && value <= range.max;
 }
 
 /** Reads a JSON string; returns null on parse or validation failure. */

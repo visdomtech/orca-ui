@@ -2,7 +2,7 @@
 
 The theme is a versioned document published by the backend, compiled to `--orca-*` custom properties on `document.documentElement`. Every Orca surface — antd components, charts, the shell, hand-written layout — reads those properties, so one publish repaints the whole fleet without an app release.
 
-See [ADR-002](../adr/ADR-002-versioned-theme-contract.md) for the decision and rejected alternatives.
+See [ADR-002](https://github.com/visdomtech/orca-ui/blob/main/docs/adr/ADR-002-versioned-theme-contract.md) for the decision and rejected alternatives. The design rules and the default value of every token, written for coding agents, are in [DESIGN.md](../../DESIGN.md).
 
 ## Who mounts what
 
@@ -83,13 +83,14 @@ Everything below is written on `document.documentElement`. Read them with `var(-
 |---|---|
 | Brand | `--orca-color-brand`, `-brand-hover`, `-brand-active`, `-brand-soft`, `-brand-contrast` |
 | Accent | `--orca-color-accent`, `-accent-soft` |
-| Surfaces and ink | `--orca-color-canvas`, `-surface`, `-surface-raised`, `-text`, `-text-muted`, `-border`, `-border-strong`, `-focus-ring`, `-shadow-overlay` |
-| Status tones | `--orca-color-success`, `-warning`, `-danger`, `-info`, each with `-soft`, `-strong`, `-contrast` |
+| Surfaces and ink | `--orca-color-canvas`, `-surface`, `-surface-raised`, `-text`, `-text-muted`, `-border`, `-border-strong`, `-focus-ring` |
+| Shadow | `--orca-shadow-overlay` |
+| Status tones | `--orca-color-success`, `-warning`, `-danger`, `-info`, each with `-soft`, `-strong`, `-contrast`; `-danger-hover` and `-danger-active` for the solid danger button |
 | Type | `--orca-font-family`, `--orca-font-mono`, `--orca-font-size` |
 | Radius | `--orca-radius`, `--orca-radius-sm` (`radius − 2`), `--orca-radius-lg` (`radius + 4`) |
 | Density | see the table below |
 
-For a status tone: `-soft` is the tint background, `-strong` the text colour on that tint, `-contrast` the ink to use on a solid fill. `-strong` and `-contrast` are chosen for contrast, so use them instead of assuming white.
+For a status tone: `-soft` is the tint background, `-strong` the text colour on that tint, `-contrast` the ink to use on a solid fill. `-strong` and `-contrast` are chosen for contrast, so use them instead of assuming white. The `-hover` and `-active` fills of the brand and danger move away from their `-contrast` colour, so a button label stays readable when hovered and pressed.
 
 | Token | `comfortable` | `compact` |
 |---|---|---|
@@ -101,6 +102,10 @@ For a status tone: `-soft` is the tint background, `-strong` the text colour on 
 | `--orca-container-padding` | 24 | 16 |
 | `--orca-overlay-padding` | 20 | 14 |
 | `--orca-space-1` … `-4` | 4 / 8 / 12 / 16 | 2 / 6 / 8 / 12 |
+
+[DESIGN.md](../../DESIGN.md)'s token block is generated from `src/theme` by `bun run design:generate`, so it always lists the built-in default values.
+
+`checkThemeReadability(theme)` returns the WCAG AA contrast problems of a draft theme as `{ warnings, unchecked }`. Each warning is a text and fill pair under 4.5:1, with the colour roles (the `--orca-color-*` suffixes), their hex values, the ratio rounded down, and the components that use it; the component names are for display and can change in a minor release. `unchecked` lists the colour modes it skipped because a colour is missing or not `#RRGGBB` yet, so an empty `warnings` list only means the *checked* modes pass. One half-typed field makes its whole mode unchecked, so while an admin types, a page should keep that mode's last result on screen, marked as out of date, rather than let its warnings flicker. It takes a partial draft (a field cleared to `null` counts as not filled in) and never throws. The sysadmin Theme page can show the result before publish. It is advice and never blocks a publish.
 
 Structural sizes — sidebar widths, grids, breakpoints, viewport units — stay in CSS. Density describes control and spacing rhythm, not layout.
 
@@ -126,13 +131,13 @@ For CSS that cannot use a variable:
 
 ## Style a component
 
-Always pass the pre-theme literal as the fallback. The variable set only exists once a root has applied it; a component that renders before that — a standalone `main.tsx` on its first frame, a host that has not adopted the release — must still look right.
+Always pass the built-in default value as the fallback; [DESIGN.md](../../DESIGN.md) lists them. The variable set only exists once a root has applied it; a component that renders before that — a standalone `main.tsx` on its first frame, a host that has not adopted the release — must still look right.
 
 ```tsx
 <div
   style={{
     padding: "var(--orca-card-padding, 20px)",
-    borderRadius: "var(--orca-radius-lg, 16px)",
+    borderRadius: "var(--orca-radius-lg, 10px)",
     background: "var(--orca-color-surface, #FFFFFF)",
     color: "var(--orca-color-text, #1B1A17)",
   }}
@@ -142,22 +147,21 @@ Always pass the pre-theme literal as the fallback. The variable set only exists 
 Rules:
 
 - Chrome reads `--orca-*`. Data colours (a series, a heatmap bucket defined by the caller) stay explicit.
-- Never import `LIGHT_TONES`, `DARK_TONES`, `LIGHT_SURFACE` or `DARK_SURFACE` in new code; they are frozen pre-theme values.
+- Never import `LIGHT_TONES`, `DARK_TONES`, `LIGHT_SURFACE`, `DARK_SURFACE`, `CHIP_PALETTE`, `FONT_STACK`, `MONO_FONT_STACK`, `orcaAntdLightTheme` or `orcaAntdDarkTheme` in new code; they are frozen built-in values that ignore the published theme.
 - Never call antd `ConfigProvider` or set `cssVar` in a component. Root ownership belongs to the providers above.
 
 ## Charts
 
 ```tsx
-import { theme } from "antd";
-import { toneColor } from "@doublefin/orca-ui";
+import { tonePalette, useOrcaTheme } from "@doublefin/orca-ui";
 
-const { token } = theme.useToken();
-const stroke = toneColor(token, "success");
+const { theme, mode } = useOrcaTheme();
+const stroke = tonePalette(theme, mode).success.dot;
 ```
 
-`toneColor` reads the applied document through module state, so it never calls `getComputedStyle` and never re-measures. The `token` argument is accepted for signature compatibility and is not read. For a whole palette, call `activeTonePalette()`. `SERIES_PALETTE` still gives the tone order; it is deprecated because the colours now come from the document.
+Read the palette while rendering, from the context. `activeTonePalette()` and orca-ui's internal `toneColor` read module state that `applyTheme` updates in an effect after the render, so a render caused by a theme or mode change sees the previous colours. Never compute tone colours at module scope or in a `useMemo` that leaves out `theme` and `mode`.
 
-This works because `@doublefin/orca-ui` is shared as a singleton ([ADR-001](ADR-001-orca-platform-federation.md)). A remote with its own copy would read the built-in light tones.
+This works in a remote because `@doublefin/orca-ui` is shared as a singleton ([ADR-001](https://github.com/visdomtech/orca-ui/blob/main/docs/adr/ADR-001-orca-platform-federation.md)), so the remote's `useOrcaTheme` reads the host's provider.
 
 ## Build and inline the bootstrap
 
@@ -214,17 +218,19 @@ The `@doublefin/orca-ui` share is `strictVersion: true`, so order matters.
 | Theme never changes | Endpoint unreachable, unauthenticated, or returning an older `publishedOn` | Check the response and the document's `publishedOn`; republish with a later time |
 | A published document is ignored | It failed validation — bad hex, font list, `baseSizePx` or `radiusPx` bound | Compare against the bounds table; the client keeps the previous theme |
 | Colours stick to the built-in palette | Cache holds a document newer than the injected one | Clear `orca.theme.snapshot`; a rollback must carry a later `publishedOn` |
-| `useOrcaTheme must be used inside OrcaThemeProvider or OrcaStandaloneRoot` | Component rendered outside the root | Mount the root higher; remotes get it from the host |
+| `useOrcaTheme must be used inside OrcaThemeProvider or OrcaStandaloneRoot` | Component rendered outside the root: a test or story without a wrapper, a separate `createRoot`, or a remote whose orca-ui is not the host's singleton | Tests and stories: wrap in `OrcaStandaloneRoot`. Remotes: use `createOrcaFederationOptions()` and render inside the host's tree; never mount a root in `OrcaApp` |
 | Dark mode still shows light antd controls | A remote mounted its own `ConfigProvider` without the algorithm | Remove the nested provider |
+| Solid button hover, checked switch or checkable tag, dark menu selection or primary tour buttons keep antd's colours | The app sets `ConfigProvider`'s `prefixCls`; orca-ui's stylesheet names antd's default `ant` classes | Keep the default prefix |
 | Remote fails at startup with a `@doublefin/orca-ui` version error | Host is below the release floor | Deploy the host on `1.9.0` first |
-| Theme changes but charts keep old colours | orca-ui is not a singleton in that app | Use `createOrcaFederationOptions()` so the share is shared |
+| Theme changes but charts keep old colours | The chart reads `activeTonePalette()` (or is one of orca-ui's tone charts), which lags one change; or orca-ui is not a singleton in that app | Read `tonePalette(theme, mode)` with `useOrcaTheme()` while rendering; use `createOrcaFederationOptions()` so the share is shared |
 
 ## Current limits
 
 - The cache has no expiry. `newestTheme` compares `publishedOn`, so a rollback is only visible if the replacement document is published later than the one it replaces.
-- `Chip`, `Banner`, `ExportMenu` and `UsersAccess` still read the deprecated `LIGHT_*` tables and stay light-only until their migration lands in the one-release window.
-- `activeTonePalette()` and `toneColor()` read module state, which is correct only under the singleton share.
+- Several components don't follow the theme yet; [DESIGN.md](../../DESIGN.md) lists them under Components → Known gaps.
+- `activeTonePalette()` and the internal `toneColor()` read module state, which lags one theme or mode change and is correct only under the singleton share.
 - Density and typography only reach the tokens listed above and the components that consume them; layout CSS is untouched.
+- In DESIGN.md's generated tokens only `body-md`, `body-strong` and `label-md` take their size from `baseSizePx`; the other type sizes are fixed values.
 - A host that skips the bootstrap still works, but the first paint uses the fallback literals until the provider's effect runs.
-- The theme module has no automated tests, per the repository rule; verification is this guide's checklist plus CI.
+- CI runs only the tests in `bun run design:check`: DESIGN.md, its generator, the readability check and `src/theme/css.ts`. Other theme tests, such as `src/antdTheme.test.tsx`, run only with `bun run test`.
 - `dist/theme-bootstrap.js` is a raw JavaScript export with no type declarations.

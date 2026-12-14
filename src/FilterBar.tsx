@@ -3,6 +3,7 @@ import { Button as AntButton, Checkbox, Dropdown, Input, Space, theme } from "an
 import { useState, type ReactNode } from "react";
 
 import { Chip } from "./Chip";
+import { contrastOn } from "./theme/css";
 import { DateRangePicker, type DateRange, type DateRangePreset } from "./DateRangePicker";
 import { Select, type SelectOption } from "./Select";
 import { Toggle } from "./Toggle";
@@ -194,7 +195,7 @@ function MultiDropdown({
               borderRadius: 999,
               fontSize: 11,
               background: token.colorPrimary,
-              color: "#fff",
+              color: contrastOn(token.colorPrimary),
             }}
           >
             {value.length}

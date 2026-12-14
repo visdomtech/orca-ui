@@ -93,16 +93,30 @@ export function alpha(hex: string, opacity: number): string {
   return `rgba(${r}, ${g}, ${b}, ${opacity})`;
 }
 
-/** Black or white, whichever reads better on `hex`. */
-export function contrastOn(hex: string): string {
+/** WCAG 2.x relative luminance of a #RRGGBB colour, from 0 (black) to 1 (white). */
+export function relativeLuminance(hex: string): number {
   const [r, g, b] = rgb(hex).map((channel) => {
     const c = channel / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * WCAG contrast ratio of two #RRGGBB colours, from 1 to 21, in either order.
+ * Any other input gives NaN, so check `isHexColor` first.
+ */
+export function contrastRatio(a: string, b: string): number {
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/** Black or white, whichever reads better on `hex`. */
+export function contrastOn(hex: string): string {
   // 0.179 is where dark ink and white meet at the same contrast ratio; above it
   // dark ink reads better, below it white does.
-  return luminance > 0.179 ? "#14161A" : "#FFFFFF";
+  return relativeLuminance(hex) > 0.179 ? "#14161A" : "#FFFFFF";
 }
 
 /** Semantic tone tokens derived from one palette. */
@@ -116,20 +130,38 @@ function toneVars(name: string, color: string, palette: ThemePalette): ThemeVars
 }
 
 /**
- * Returns the complete variable set for one theme in one color mode. Values are
- * deterministic: the same theme and mode always produce the same object, so the
- * provider can memoize it per theme revision.
+ * Hovered and pressed shades of a solid fill. They move away from the fill's
+ * label colour, so the label keeps its contrast in every state: toward `text`
+ * when the label contrasts with `text`, otherwise toward `surface`.
  */
-export function themeCssVars(theme: OrcaTheme, mode: ColorMode): ThemeVars {
-  const palette = theme.palettes[mode];
-  const scale = DENSITY_SCALE[theme.density] ?? DENSITY_SCALE.comfortable;
-  const radius = theme.radiusPx;
-  const hoverWeight = mode === "light" ? 0.12 : 0.16;
+export function fillStates(
+  color: string,
+  palette: ThemePalette,
+  mode: ColorMode,
+): { hover: string; active: string } {
+  const weight = mode === "light" ? 0.12 : 0.16;
+  const away = contrastOn(palette.text) === contrastOn(color) ? palette.text : palette.surface;
+  return { hover: mix(color, away, weight), active: mix(color, away, weight * 1.8) };
+}
 
+function fillStateVars(name: string, color: string, palette: ThemePalette, mode: ColorMode): ThemeVars {
+  const { hover, active } = fillStates(color, palette, mode);
+  return { [`--orca-color-${name}-hover`]: hover, [`--orca-color-${name}-active`]: active } as ThemeVars;
+}
+
+/** antd's small button radius is the theme radius plus this offset. */
+export const BUTTON_SM_RADIUS_OFFSET = -1;
+
+/**
+ * The palette-derived variables of one palette (the colours plus the overlay
+ * shadow): the part of themeCssVars that needs no typography, radius or
+ * density, so a draft theme's colours can be checked while the rest of it is
+ * still being edited.
+ */
+export function themeColorVars(palette: ThemePalette, mode: ColorMode): ThemeVars {
   return {
     "--orca-color-brand": palette.brand,
-    "--orca-color-brand-hover": mix(palette.brand, palette.text, hoverWeight),
-    "--orca-color-brand-active": mix(palette.brand, palette.text, hoverWeight * 1.8),
+    ...fillStateVars("brand", palette.brand, palette, mode),
     "--orca-color-brand-soft": mix(palette.brand, palette.surface, 0.88),
     "--orca-color-brand-contrast": contrastOn(palette.brand),
     "--orca-color-accent": palette.accent,
@@ -149,7 +181,23 @@ export function themeCssVars(theme: OrcaTheme, mode: ColorMode): ThemeVars {
     ...toneVars("success", palette.success, palette),
     ...toneVars("warning", palette.warning, palette),
     ...toneVars("danger", palette.danger, palette),
+    // The solid danger button's hovered and pressed fills.
+    ...fillStateVars("danger", palette.danger, palette, mode),
     ...toneVars("info", palette.info, palette),
+  } as ThemeVars;
+}
+
+/**
+ * Returns the complete variable set for one theme in one color mode. Values are
+ * deterministic: the same theme and mode always produce the same object, so the
+ * provider can memoize it per theme revision.
+ */
+export function themeCssVars(theme: OrcaTheme, mode: ColorMode): ThemeVars {
+  const scale = DENSITY_SCALE[theme.density] ?? DENSITY_SCALE.comfortable;
+  const radius = theme.radiusPx;
+
+  return {
+    ...themeColorVars(theme.palettes[mode], mode),
     "--orca-font-family": theme.typography.fontFamily,
     "--orca-font-mono": theme.typography.monoFontFamily,
     "--orca-font-size": `${theme.typography.baseSizePx}px`,
