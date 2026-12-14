@@ -36,6 +36,8 @@ colors:
     danger-soft: "#FAEBEA"
     danger-strong: "#823E36"
     danger-contrast: "#14161A"
+    danger-hover: "#DB7064"
+    danger-active: "#DF7F75"
     info: "#3554E3"
     info-soft: "#E7EAFC"
     info-strong: "#293A87"
@@ -67,6 +69,8 @@ colors:
     danger-soft: "#342521"
     danger-strong: "#E6A79C"
     danger-contrast: "#14161A"
+    danger-hover: "#E28475"
+    danger-active: "#E49386"
     info: "#8696F2"
     info-soft: "#292A33"
     info-strong: "#B4BCED"
@@ -274,8 +278,20 @@ components:
     backgroundColor: "{colors.light.danger}"
     textColor: "{colors.light.danger-contrast}"
     rounded: "{rounded.md}"
+  button-danger-hover:
+    backgroundColor: "{colors.light.danger-hover}"
+    textColor: "{colors.light.danger-contrast}"
+  button-danger-active:
+    backgroundColor: "{colors.light.danger-active}"
+    textColor: "{colors.light.danger-contrast}"
   button-danger-dark:
     backgroundColor: "{colors.dark.danger}"
+    textColor: "{colors.dark.danger-contrast}"
+  button-danger-dark-hover:
+    backgroundColor: "{colors.dark.danger-hover}"
+    textColor: "{colors.dark.danger-contrast}"
+  button-danger-dark-active:
+    backgroundColor: "{colors.dark.danger-active}"
     textColor: "{colors.dark.danger-contrast}"
   button-sm:
     height: "{spacing.control-height-sm}"
@@ -435,7 +451,8 @@ component never chooses a palette itself.
   outlines. It is an rgba value, so it is not in the token list; read the
   variable rather than using solid `brand`.
 - **Brand states:** `brand-hover` and `brand-active` for hovered and pressed
-  primary controls; `brand-soft` for selected rows, soft buttons and
+  solid brand fills. They move away from `brand-contrast`, so the label stays
+  readable in every state. `brand-soft` is for selected rows, soft buttons and
   highlights; `brand-contrast` for text and icons on a solid brand fill.
 - **Accent (`accent`, #8B6AD6):** a secondary highlight for AI and
   "new" moments, used sparingly. `accent-soft` is its tint.
@@ -453,6 +470,10 @@ component never chooses a palette itself.
   - `-strong`, the readable text colour on that tint;
   - `-contrast`, the text colour on a solid fill. It is calculated for
     contrast, so it is dark (#14161A) on most solid tones. Never assume white.
+
+  `danger` also has `danger-hover` and `danger-active`, the hovered and
+  pressed fills of a solid danger button. Like the brand states, they move
+  away from the label.
 
 Status colours carry meaning: success means done or healthy, warning means
 needs attention soon, danger means failed, overdue or destructive, info means
@@ -639,6 +660,11 @@ mode:
 - `TrendChart`, `Sparkline`, `MeterBar`, `DistributionBar`, `CohortCurve` and
   `NotificationsTray` keep the previous tone colours after a theme or
   color-mode change until something else re-renders them.
+- antd controls use the theme's `brand`, but in dark mode antd's dark
+  algorithm still darkens its status colours (`Alert`, `Tag`, `Badge`, and
+  `info`, which is the brand blue by default). Outlined, text and link danger
+  buttons colour their text with antd's own danger shades, which are under AA
+  at rest and on hover in light mode, and when pressed in dark mode.
 
 Use them anyway and don't override their colours in your app: the fix belongs
 in orca-ui, and the tokens are the target.

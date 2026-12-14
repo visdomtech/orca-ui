@@ -7,6 +7,8 @@ import {
 import { Button, Empty, theme } from "antd";
 import type { ReactNode } from "react";
 
+import { contrastOn } from "./theme/css";
+
 export type NotificationTone = "info" | "success" | "warning" | "danger";
 
 export interface NotificationItem {
@@ -106,7 +108,7 @@ export function NotificationsTray({
                 padding: "0 7px",
                 borderRadius: 999,
                 background: token.colorPrimary,
-                color: "#fff",
+                color: contrastOn(token.colorPrimary),
                 fontSize: 11,
                 fontWeight: 600,
               }}

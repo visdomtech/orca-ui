@@ -1,1 +1,17 @@
 @import "tailwindcss";
+
+/*
+ * Solid primary and danger buttons take their hovered and pressed fills from
+ * the theme. antd uses one colour for those fills and for the text of
+ * outlined, text and link buttons; the theme's fill states move away from the
+ * label instead, so it stays readable. Three classes outrank antd's two.
+ */
+.ant-btn.ant-btn-color-primary.ant-btn-variant-solid {
+  --ant-btn-solid-bg-color-hover: var(--orca-color-brand-hover, #324DCB);
+  --ant-btn-solid-bg-color-active: var(--orca-color-brand-active, #2F47B7);
+}
+
+.ant-btn.ant-btn-color-dangerous.ant-btn-variant-solid {
+  --ant-btn-solid-bg-color-hover: var(--orca-color-danger-hover, #DB7064);
+  --ant-btn-solid-bg-color-active: var(--orca-color-danger-active, #DF7F75);
+}

@@ -7,9 +7,9 @@
  * once for the whole document.
  */
 
-import { theme as antdTheme, type ThemeConfig } from "antd";
+import { theme as antdTheme, type MappingAlgorithm, type ThemeConfig } from "antd";
 
-import { contrastOn, DENSITY_SCALE, mix, themeCssVars } from "./theme/css";
+import { contrastOn, DENSITY_SCALE, mix } from "./theme/css";
 import { DEFAULT_THEME } from "./theme/default";
 import type { ColorMode, OrcaTheme } from "./theme/model";
 
@@ -22,19 +22,31 @@ export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
   // Segmented nests a 3px track gap at both sizes; derive the thumb from the
   // published radius instead of assuming antd's 6px default.
   const thumbRadius = Math.max(radius - 2, 0);
-  // Solid buttons use the theme's fills, not antd's algorithm: it derives its
-  // own hover and pressed shades, and the dark algorithm also remaps the brand.
-  const vars = themeCssVars(theme, mode);
-  // Danger has no hover or pressed tokens. Move away from its label colour so
-  // the label keeps its contrast in every state.
-  const dangerLabel = contrastOn(danger);
-  const awayFromLabel = dangerLabel === "#FFFFFF" ? "#000000" : "#FFFFFF";
+  // The label colour on a solid brand fill; dark on the default dark brand.
+  const brandLabel = contrastOn(brand);
+  // antd's algorithm remaps the brand in dark mode and lightens link text on
+  // hover. Keep the theme's brand, and move hovered and pressed brand text
+  // toward `text` so it stays readable on the surface.
   const stateWeight = mode === "light" ? 0.12 : 0.16;
+  const brandHover = mix(brand, text, stateWeight);
+  const brandActive = mix(brand, text, stateWeight * 1.8);
+  const keepBrand: MappingAlgorithm = (_seed, map) => ({
+    ...map!,
+    colorPrimary: brand,
+    colorPrimaryHover: brandHover,
+    colorPrimaryActive: brandActive,
+    colorPrimaryText: brand,
+    colorPrimaryTextHover: brandHover,
+    colorPrimaryTextActive: brandActive,
+    colorLink: brand,
+    colorLinkHover: brandHover,
+    colorLinkActive: brandActive,
+  });
 
   return {
     // Derived tokens (fills, disabled text, spotlights, split lines) come from
     // the algorithm; without switching it a dark palette keeps light values.
-    algorithm: mode === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+    algorithm: [mode === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm, keepBrand],
     // The root provider owns CSS-variable mode. A nested provider that tried to
     // set it would fork the variable namespace, so remotes never call this.
     cssVar: { key: "orca" },
@@ -76,15 +88,13 @@ export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
         fontWeight: 500,
         primaryShadow: "none",
         defaultShadow: "none",
-        primaryColor: contrastOn(brand),
-        colorPrimary: brand,
-        colorPrimaryHover: vars["--orca-color-brand-hover"],
-        colorPrimaryActive: vars["--orca-color-brand-active"],
+        primaryColor: brandLabel,
         // antd's default is white, which is under WCAG AA on the default danger.
-        dangerColor: dangerLabel,
+        dangerColor: contrastOn(danger),
+        // The dark algorithm would remap danger. Hover and pressed stay antd's:
+        // they also colour outlined, text and link danger buttons' text. Solid
+        // buttons take their hovered and pressed fills from styles.css.
         colorError: danger,
-        colorErrorHover: mix(danger, awayFromLabel, stateWeight),
-        colorErrorActive: mix(danger, awayFromLabel, stateWeight * 1.8),
         // Small buttons share the small-control height instead of squeezing
         // 14px text into a 24px box.
         contentFontSizeSM: 12,
@@ -92,6 +102,13 @@ export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
         paddingInlineSM: 9,
         borderRadiusSM: Math.max(radius - 1, 0),
       },
+      // Where antd draws text or a tick on the brand fill it uses white, which
+      // is under AA on a light brand such as the default dark one.
+      Checkbox: { colorWhite: brandLabel },
+      DatePicker: { colorTextLightSolid: brandLabel },
+      Radio: { buttonSolidCheckedColor: brandLabel, colorWhite: brandLabel },
+      Steps: { colorTextLightSolid: brandLabel },
+      Tree: { colorWhite: brandLabel },
       Segmented: {
         // Tracks and thumbs reference antd token variables so they follow the
         // active mode without a second theme object.

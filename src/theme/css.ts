@@ -116,6 +116,20 @@ function toneVars(name: string, color: string, palette: ThemePalette): ThemeVars
 }
 
 /**
+ * Hovered and pressed shades of a solid fill. They move away from the fill's
+ * label colour, so the label keeps its contrast in every state: toward `text`
+ * when the label contrasts with `text`, otherwise toward `surface`.
+ */
+function fillStateVars(name: string, color: string, palette: ThemePalette, mode: ColorMode): ThemeVars {
+  const weight = mode === "light" ? 0.12 : 0.16;
+  const away = contrastOn(palette.text) === contrastOn(color) ? palette.text : palette.surface;
+  return {
+    [`--orca-color-${name}-hover`]: mix(color, away, weight),
+    [`--orca-color-${name}-active`]: mix(color, away, weight * 1.8),
+  } as ThemeVars;
+}
+
+/**
  * Returns the complete variable set for one theme in one color mode. Values are
  * deterministic: the same theme and mode always produce the same object, so the
  * provider can memoize it per theme revision.
@@ -124,12 +138,10 @@ export function themeCssVars(theme: OrcaTheme, mode: ColorMode): ThemeVars {
   const palette = theme.palettes[mode];
   const scale = DENSITY_SCALE[theme.density] ?? DENSITY_SCALE.comfortable;
   const radius = theme.radiusPx;
-  const hoverWeight = mode === "light" ? 0.12 : 0.16;
 
   return {
     "--orca-color-brand": palette.brand,
-    "--orca-color-brand-hover": mix(palette.brand, palette.text, hoverWeight),
-    "--orca-color-brand-active": mix(palette.brand, palette.text, hoverWeight * 1.8),
+    ...fillStateVars("brand", palette.brand, palette, mode),
     "--orca-color-brand-soft": mix(palette.brand, palette.surface, 0.88),
     "--orca-color-brand-contrast": contrastOn(palette.brand),
     "--orca-color-accent": palette.accent,
@@ -149,6 +161,8 @@ export function themeCssVars(theme: OrcaTheme, mode: ColorMode): ThemeVars {
     ...toneVars("success", palette.success, palette),
     ...toneVars("warning", palette.warning, palette),
     ...toneVars("danger", palette.danger, palette),
+    // The solid danger button's hovered and pressed fills.
+    ...fillStateVars("danger", palette.danger, palette, mode),
     ...toneVars("info", palette.info, palette),
     "--orca-font-family": theme.typography.fontFamily,
     "--orca-font-mono": theme.typography.monoFontFamily,

@@ -85,12 +85,12 @@ Everything below is written on `document.documentElement`. Read them with `var(-
 | Accent | `--orca-color-accent`, `-accent-soft` |
 | Surfaces and ink | `--orca-color-canvas`, `-surface`, `-surface-raised`, `-text`, `-text-muted`, `-border`, `-border-strong`, `-focus-ring` |
 | Shadow | `--orca-shadow-overlay` |
-| Status tones | `--orca-color-success`, `-warning`, `-danger`, `-info`, each with `-soft`, `-strong`, `-contrast` |
+| Status tones | `--orca-color-success`, `-warning`, `-danger`, `-info`, each with `-soft`, `-strong`, `-contrast`; `-danger-hover` and `-danger-active` for the solid danger button |
 | Type | `--orca-font-family`, `--orca-font-mono`, `--orca-font-size` |
 | Radius | `--orca-radius`, `--orca-radius-sm` (`radius − 2`), `--orca-radius-lg` (`radius + 4`) |
 | Density | see the table below |
 
-For a status tone: `-soft` is the tint background, `-strong` the text colour on that tint, `-contrast` the ink to use on a solid fill. `-strong` and `-contrast` are chosen for contrast, so use them instead of assuming white.
+For a status tone: `-soft` is the tint background, `-strong` the text colour on that tint, `-contrast` the ink to use on a solid fill. `-strong` and `-contrast` are chosen for contrast, so use them instead of assuming white. The `-hover` and `-active` fills of the brand and danger move away from their `-contrast` colour, so a button label stays readable when hovered and pressed.
 
 | Token | `comfortable` | `compact` |
 |---|---|---|

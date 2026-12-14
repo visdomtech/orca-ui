@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { lint, type ResolvedDimension } from "@google/design.md/linter";
+import { theme as antdTheme } from "antd";
 import { describe, expect, it } from "vitest";
 
 import { orcaAntdTheme } from "./antdTheme";
@@ -141,15 +142,20 @@ describe("DESIGN.md", () => {
     ["light", ""],
     ["dark", "-dark"],
   ])("matches what the antd theme sets for buttons and tables in %s mode", (mode, suffix) => {
-    const antd = orcaAntdTheme(DEFAULT_THEME, mode).components!;
+    const config = orcaAntdTheme(DEFAULT_THEME, mode);
+    const antd = config.components!;
     const button = antd.Button!;
+    // Solid buttons' hovered and pressed fills come from these variables (src/styles.css).
+    const vars = themeCssVars(DEFAULT_THEME, mode);
     const prop = (component: string, key: string) => ds.components.get(component)?.properties.get(key);
     const pairs: [string, string, unknown][] = [
-      [`button-primary${suffix}`, "backgroundColor", button.colorPrimary],
-      [`button-primary${suffix}-hover`, "backgroundColor", button.colorPrimaryHover],
-      [`button-primary${suffix}-active`, "backgroundColor", button.colorPrimaryActive],
+      [`button-primary${suffix}`, "backgroundColor", antdTheme.getDesignToken(config).colorPrimary],
+      [`button-primary${suffix}-hover`, "backgroundColor", vars["--orca-color-brand-hover"]],
+      [`button-primary${suffix}-active`, "backgroundColor", vars["--orca-color-brand-active"]],
       [`button-primary${suffix}`, "textColor", button.primaryColor],
       [`button-danger${suffix}`, "backgroundColor", button.colorError],
+      [`button-danger${suffix}-hover`, "backgroundColor", vars["--orca-color-danger-hover"]],
+      [`button-danger${suffix}-active`, "backgroundColor", vars["--orca-color-danger-active"]],
       [`button-danger${suffix}`, "textColor", button.dangerColor],
       [`table-header${suffix}`, "backgroundColor", antd.Table!.headerBg],
     ];
@@ -196,7 +202,7 @@ describe("DESIGN.md", () => {
       designMdPath,
       guidePath,
       ...readdirSync(srcDir, { recursive: true, encoding: "utf8" })
-        .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$/.test(f))
+        .filter((f) => /\.(ts|tsx|css)$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.endsWith("_compiled.css"))
         .map((f) => join(srcDir, f)),
     ];
     const wrong: string[] = [];
