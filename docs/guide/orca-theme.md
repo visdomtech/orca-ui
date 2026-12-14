@@ -103,6 +103,10 @@ For a status tone: `-soft` is the tint background, `-strong` the text colour on 
 | `--orca-overlay-padding` | 20 | 14 |
 | `--orca-space-1` … `-4` | 4 / 8 / 12 / 16 | 2 / 6 / 8 / 12 |
 
+[DESIGN.md](../../DESIGN.md)'s token block is generated from `src/theme` by `bun run design:generate`, so it always lists the built-in default values.
+
+`checkThemeReadability(theme)` returns the WCAG AA contrast problems of a draft theme as `{ warnings, unchecked }`. Each warning is a text and fill pair under 4.5:1, with the colour roles (the `--orca-color-*` suffixes), their hex values, the ratio rounded down, and the components that use it; the component names are for display and can change in a minor release. `unchecked` lists the colour modes it skipped because a colour is missing or not `#RRGGBB` yet, so an empty `warnings` list only means the *checked* modes pass. One half-typed field makes its whole mode unchecked, so while an admin types, a page should keep that mode's last result on screen, marked as out of date, rather than let its warnings flicker. It takes a partial draft (a field cleared to `null` counts as not filled in) and never throws. The sysadmin Theme page can show the result before publish. It is advice and never blocks a publish.
+
 Structural sizes — sidebar widths, grids, breakpoints, viewport units — stay in CSS. Density describes control and spacing rhythm, not layout.
 
 ## Color mode
@@ -226,6 +230,7 @@ The `@doublefin/orca-ui` share is `strictVersion: true`, so order matters.
 - Several components don't follow the theme yet; [DESIGN.md](../../DESIGN.md) lists them under Components → Known gaps.
 - `activeTonePalette()` and the internal `toneColor()` read module state, which lags one theme or mode change and is correct only under the singleton share.
 - Density and typography only reach the tokens listed above and the components that consume them; layout CSS is untouched.
+- In DESIGN.md's generated tokens only `body-md`, `body-strong` and `label-md` take their size from `baseSizePx`; the other type sizes are fixed values.
 - A host that skips the bootstrap still works, but the first paint uses the fallback literals until the provider's effect runs.
-- The theme module has no automated tests, per the repository rule; verification is this guide's checklist plus CI.
+- CI runs only the tests in `bun run design:check`: DESIGN.md, its generator, the readability check and `src/theme/css.ts`. Other theme tests, such as `src/antdTheme.test.tsx`, run only with `bun run test`.
 - `dist/theme-bootstrap.js` is a raw JavaScript export with no type declarations.
