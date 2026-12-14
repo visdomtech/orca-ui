@@ -4,10 +4,10 @@ import { fileURLToPath } from "node:url";
 import { lint, type ResolvedDimension } from "@google/design.md/linter";
 import { describe, expect, it } from "vitest";
 
-import { DENSITY_SCALE, themeCssVars } from "./css";
+import { themeCssVars } from "./css";
 import { DEFAULT_THEME } from "./default";
 import { designMdFrontMatter, replaceFrontMatter } from "./designMd";
-import { PROSE_ONLY, RADIUS, SPACING } from "./designTokens";
+import { PROSE_ONLY, RADIUS, SPACING, TYPE_SCALE } from "./designTokens";
 import type { ColorMode, OrcaTheme } from "./model";
 
 const designMdPath = fileURLToPath(new URL("../../DESIGN.md", import.meta.url));
@@ -105,11 +105,22 @@ describe.each<[string, (theme: OrcaTheme) => void]>([
     for (const [variable, name] of Object.entries(RADIUS)) {
       expect(px(ds.rounded.get(name)), `rounded.${name}`).toBe(vars[variable]);
     }
+    // The expected values come from the variables themselves, not from SPACING.
     for (const [density, prefix] of [["comfortable", ""], ["compact", "compact."]] as const) {
-      for (const [field, name] of Object.entries(SPACING)) {
-        const value = DENSITY_SCALE[density][field as keyof (typeof DENSITY_SCALE)["compact"]];
-        expect(px(ds.spacing.get(`${prefix}${name}`)), `${prefix}${name}`).toBe(`${value}px`);
+      const densityVars: Record<string, string> = themeCssVars({ ...theme, density }, "light");
+      for (const name of Object.values(SPACING)) {
+        expect(px(ds.spacing.get(`${prefix}${name}`)), `${prefix}${name}`).toBe(densityVars[`--orca-${name}`]);
       }
+    }
+  });
+
+  it("sizes body text from the theme's base size and uses its font families", () => {
+    const first = (stack: string) => stack.split(",")[0].trim().replace(/^(["'])(.*)\1$/, "$2");
+    for (const style of TYPE_SCALE) {
+      const token = ds.typography.get(style.name);
+      if (style.size === "base") expect(px(token?.fontSize), style.name).toBe(`${theme.typography.baseSizePx}px`);
+      const family = style.mono ? theme.typography.monoFontFamily : theme.typography.fontFamily;
+      expect(token?.fontFamily, style.name).toBe(first(family));
     }
   });
 });

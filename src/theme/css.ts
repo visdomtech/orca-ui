@@ -146,15 +146,11 @@ function fillStateVars(name: string, color: string, palette: ThemePalette, mode:
 }
 
 /**
- * Returns the complete variable set for one theme in one color mode. Values are
- * deterministic: the same theme and mode always produce the same object, so the
- * provider can memoize it per theme revision.
+ * The colour variables of one palette: the part of themeCssVars that needs no
+ * typography, radius or density, so a draft theme's colours can be checked
+ * while the rest of it is still being edited.
  */
-export function themeCssVars(theme: OrcaTheme, mode: ColorMode): ThemeVars {
-  const palette = theme.palettes[mode];
-  const scale = DENSITY_SCALE[theme.density] ?? DENSITY_SCALE.comfortable;
-  const radius = theme.radiusPx;
-
+export function themeColorVars(palette: ThemePalette, mode: ColorMode): ThemeVars {
   return {
     "--orca-color-brand": palette.brand,
     ...fillStateVars("brand", palette.brand, palette, mode),
@@ -180,6 +176,20 @@ export function themeCssVars(theme: OrcaTheme, mode: ColorMode): ThemeVars {
     // The solid danger button's hovered and pressed fills.
     ...fillStateVars("danger", palette.danger, palette, mode),
     ...toneVars("info", palette.info, palette),
+  } as ThemeVars;
+}
+
+/**
+ * Returns the complete variable set for one theme in one color mode. Values are
+ * deterministic: the same theme and mode always produce the same object, so the
+ * provider can memoize it per theme revision.
+ */
+export function themeCssVars(theme: OrcaTheme, mode: ColorMode): ThemeVars {
+  const scale = DENSITY_SCALE[theme.density] ?? DENSITY_SCALE.comfortable;
+  const radius = theme.radiusPx;
+
+  return {
+    ...themeColorVars(theme.palettes[mode], mode),
     "--orca-font-family": theme.typography.fontFamily,
     "--orca-font-mono": theme.typography.monoFontFamily,
     "--orca-font-size": `${theme.typography.baseSizePx}px`,

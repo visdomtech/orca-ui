@@ -5,8 +5,8 @@
  * theme pipeline blocks on it. No node or DOM imports.
  */
 
-import { contrastRatio, themeCssVars } from "./css";
-import { COMPONENTS } from "./designTokens";
+import { contrastRatio, themeColorVars } from "./css";
+import { componentTokens } from "./designTokens";
 import { PALETTE_FIELDS, isHexColor, type ColorMode, type OrcaTheme } from "./model";
 
 export interface ReadabilityWarning {
@@ -49,7 +49,7 @@ export function themeReadabilityWarnings(theme: OrcaTheme): ReadabilityWarning[]
   const warnings: ReadabilityWarning[] = [];
   for (const mode of ["light", "dark"] as const) {
     if (!hasValidPalette(theme, mode)) continue;
-    const vars = themeCssVars(theme, mode) as Record<string, string>;
+    const vars = themeColorVars(theme.palettes[mode], mode) as Record<string, string>;
     const pairs = new Map<string, { foreground: string; background: string; usedBy: string[] }>();
     const add = (foreground: string, background: string, name: string) => {
       const key = `${foreground}\u0000${background}`;
@@ -59,7 +59,7 @@ export function themeReadabilityWarnings(theme: OrcaTheme): ReadabilityWarning[]
     };
 
     for (const { foreground, background, label } of BASE_PAIRS) add(foreground, background, label);
-    for (const component of COMPONENTS) {
+    for (const component of componentTokens()) {
       if (component.mode !== mode) continue;
       const color = (key: string) => {
         const value = component.props.find((prop) => prop.key === key)?.value;

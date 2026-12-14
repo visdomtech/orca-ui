@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { contrastRatio } from "./css";
 import { DEFAULT_THEME } from "./default";
 import { designMdFrontMatter, replaceFrontMatter } from "./designMd";
-import { COMPONENTS } from "./designTokens";
+import { componentTokens } from "./designTokens";
 import type { OrcaTheme } from "./model";
 import { themeReadabilityWarnings } from "./readability";
 
@@ -47,6 +47,9 @@ describe("themeReadabilityWarnings", () => {
     expect(muted).toMatchObject({ mode: "light", foregroundHex: "#AAAAAA", backgroundHex: "#FFFFFF" });
     expect(muted!.usedBy).toContain("muted text");
     expect(muted!.usedBy).toContain("card-secondary-text");
+    // No component draws muted text on the canvas, so only the base pair finds it.
+    const onCanvas = warnings.find((w) => w.foreground === "text-muted" && w.background === "canvas");
+    expect(onCanvas).toMatchObject({ mode: "light", foregroundHex: "#AAAAAA", usedBy: ["muted text"] });
   });
 
   it("merges one pair used by several components into a single warning", () => {
@@ -69,6 +72,14 @@ describe("themeReadabilityWarnings", () => {
     expect(() => (warnings = themeReadabilityWarnings(theme))).not.toThrow();
     expect(warnings.length).toBeGreaterThan(0);
     expect(warnings.every((w) => w.mode === "dark")).toBe(true);
+  });
+
+  it("checks a draft whose typography, radius and density are not filled in yet", () => {
+    // The admin form may hold only the palettes while an admin edits them.
+    const draft = { palettes: themed((t) => void (t.palettes.light.textMuted = "#AAAAAA")).palettes } as OrcaTheme;
+    let warnings: ReturnType<typeof themeReadabilityWarnings> = [];
+    expect(() => (warnings = themeReadabilityWarnings(draft))).not.toThrow();
+    expect(warnings.some((w) => w.foreground === "text-muted")).toBe(true);
   });
 
   it("does not throw on a theme with no palettes", () => {
@@ -100,12 +111,32 @@ describe("themeReadabilityWarnings", () => {
       .findings.filter((f) => f.rule === "contrast-ratio")
       .map((f) => f.path!.replace(/^components\./, ""))
       .sort();
-    const known = new Set(COMPONENTS.map((c) => c.name));
+    const known = new Set(componentTokens().map((c) => c.name));
     const ours = themeReadabilityWarnings(theme)
       .flatMap((w) => w.usedBy)
       .filter((name) => known.has(name))
       .sort();
     expect(linted.length).toBeGreaterThan(0);
     expect(ours).toEqual(linted);
+  });
+});
+
+describe("bundle size", () => {
+  it("leaves the component table out of a bundle that does not call themeReadabilityWarnings", async () => {
+    const { build } = await import("esbuild");
+    const result = await build({
+      stdin: { contents: 'export { contrastOn } from "./src/theme/index.ts";', resolveDir: process.cwd(), loader: "ts" },
+      bundle: true,
+      write: false,
+      format: "esm",
+      packages: "external",
+      // Like a consumer bundling dist/index.js, where every module is one file
+      // and the package's sideEffects flag cannot drop whole modules.
+      ignoreAnnotations: true,
+      logLevel: "silent",
+    });
+    const code = result.outputFiles[0].text;
+    expect(code).toContain("contrastOn");
+    expect(code).not.toContain("chip-warning-solid-dark");
   });
 });

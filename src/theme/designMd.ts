@@ -8,7 +8,7 @@
 import { MODAL_WIDTHS } from "../modalWidths";
 import { DENSITY_SCALE, themeCssVars } from "./css";
 import {
-  COMPONENTS,
+  componentTokens,
   DESCRIPTION,
   GENERATED_NOTICE,
   MOTION,
@@ -100,7 +100,7 @@ export function designMdFrontMatter(theme: OrcaTheme): string {
     ["full", `${RADIUS_FULL_PX}px`],
   ];
 
-  const components = COMPONENTS.map(({ name, mode, props }): Entry => [
+  const components = componentTokens().map(({ name, mode, props }): Entry => [
     name,
     props.map((prop): Entry => [prop.key, componentValue(prop, mode, theme.radiusPx)]),
   ]);
