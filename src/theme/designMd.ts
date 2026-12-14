@@ -6,7 +6,7 @@
  */
 
 import { MODAL_WIDTHS } from "../modalWidths";
-import { DENSITY_SCALE, themeCssVars } from "./css";
+import { DENSITY_SCALE, themeColorVars, themeCssVars } from "./css";
 import {
   componentTokens,
   DESCRIPTION,
@@ -22,8 +22,8 @@ import {
 } from "./designTokens";
 import type { ColorMode, OrcaTheme } from "./model";
 
-/** A YAML node: a ready-to-print scalar, or a block of entries. */
-type Node = string | Entry[];
+/** A YAML node: a ready-to-print scalar, a block of entries, or folded (`>-`) text lines. */
+type Node = string | Entry[] | { folded: readonly string[] };
 /** `[key, node]`, or `["#", text]` for a comment line. */
 type Entry = [string, Node];
 
@@ -47,6 +47,7 @@ function emit(entries: Entry[], indent: number, out: string[]): void {
   for (const [key, node] of entries) {
     if (key === COMMENT) out.push(`${pad}# ${node as string}`);
     else if (typeof node === "string") out.push(`${pad}${key}: ${node}`);
+    else if ("folded" in node) out.push(`${pad}${key}: >-`, ...node.folded.map((line) => `${pad}  ${line}`));
     else {
       out.push(`${pad}${key}:`);
       emit(node, indent + 1, out);
@@ -56,18 +57,17 @@ function emit(entries: Entry[], indent: number, out: string[]): void {
 
 function colorGroup(theme: OrcaTheme, mode: ColorMode): Entry[] {
   const entries: Entry[] = [];
-  for (const [name, value] of Object.entries(themeCssVars(theme, mode))) {
+  for (const [name, value] of Object.entries(themeColorVars(theme.palettes[mode], mode))) {
     if (!name.startsWith("--orca-color-") || PROSE_ONLY.has(name)) continue;
     entries.push([name.slice("--orca-color-".length), quoted(value.toUpperCase())]);
   }
   return entries;
 }
 
+type ScaleField = keyof (typeof DENSITY_SCALE)["comfortable"];
+
 function spacingGroup(density: keyof typeof DENSITY_SCALE): Entry[] {
-  return Object.entries(SPACING).map(([field, name]): Entry => [
-    name,
-    `${DENSITY_SCALE[density][field as keyof (typeof DENSITY_SCALE)["comfortable"]]}px`,
-  ]);
+  return Object.entries(SPACING).map(([field, name]): Entry => [name, `${DENSITY_SCALE[density][field as ScaleField]}px`]);
 }
 
 function componentValue(prop: ComponentProp, mode: ColorMode, radius: number): string {
@@ -109,7 +109,7 @@ export function designMdFrontMatter(theme: OrcaTheme): string {
     [COMMENT, GENERATED_NOTICE],
     ["version", "alpha"],
     ["name", "Orca"],
-    ["description", [] as Entry[]],
+    ["description", { folded: DESCRIPTION }],
     [
       "colors",
       [
@@ -144,11 +144,7 @@ export function designMdFrontMatter(theme: OrcaTheme): string {
   ];
 
   const lines: string[] = [];
-  for (const entry of doc) {
-    if (entry[0] === "description") {
-      lines.push("description: >-", ...DESCRIPTION.map((line) => `  ${line}`));
-    } else emit([entry], 0, lines);
-  }
+  emit(doc, 0, lines);
   return lines.join("\n") + "\n";
 }
 
