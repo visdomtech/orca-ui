@@ -9,7 +9,7 @@
 
 import { theme as antdTheme, type MappingAlgorithm, type ThemeConfig } from "antd";
 
-import { contrastOn, DENSITY_SCALE, fillStates, mix } from "./theme/css";
+import { BUTTON_SM_RADIUS_OFFSET, contrastOn, DENSITY_SCALE, fillStates, mix } from "./theme/css";
 import { DEFAULT_THEME } from "./theme/default";
 import type { ColorMode, OrcaTheme } from "./theme/model";
 
@@ -120,7 +120,7 @@ export function orcaAntdTheme(theme: OrcaTheme, mode: ColorMode): ThemeConfig {
         contentFontSizeSM: 12,
         onlyIconSizeSM: 14,
         paddingInlineSM: 9,
-        borderRadiusSM: Math.max(radius - 1, 0),
+        borderRadiusSM: Math.max(radius + BUTTON_SM_RADIUS_OFFSET, 0),
       },
       // Where antd draws text or a tick on the brand fill it uses white, which
       // is under AA on a light brand such as the default dark one. Switch,

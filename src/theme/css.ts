@@ -104,8 +104,9 @@ export function relativeLuminance(hex: string): number {
 
 /** WCAG contrast ratio of two #RRGGBB colours, from 1 to 21, in either order. */
 export function contrastRatio(a: string, b: string): number {
-  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
 /** Black or white, whichever reads better on `hex`. */
@@ -145,10 +146,14 @@ function fillStateVars(name: string, color: string, palette: ThemePalette, mode:
   return { [`--orca-color-${name}-hover`]: hover, [`--orca-color-${name}-active`]: active } as ThemeVars;
 }
 
+/** antd's small button radius is the theme radius plus this offset. */
+export const BUTTON_SM_RADIUS_OFFSET = -1;
+
 /**
- * The colour variables of one palette: the part of themeCssVars that needs no
- * typography, radius or density, so a draft theme's colours can be checked
- * while the rest of it is still being edited.
+ * The palette-derived variables of one palette (the colours plus the overlay
+ * shadow): the part of themeCssVars that needs no typography, radius or
+ * density, so a draft theme's colours can be checked while the rest of it is
+ * still being edited.
  */
 export function themeColorVars(palette: ThemePalette, mode: ColorMode): ThemeVars {
   return {

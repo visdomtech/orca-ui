@@ -43,9 +43,11 @@ export type {
   OrcaStandaloneRootProps,
   OrcaTheme,
   OrcaThemeProviderProps,
+  ReadabilityDraft,
   ReadabilityWarning,
   ThemePalette,
   ThemePalettes,
+  ThemeReadability,
   ThemeTypography,
   ThemeVars,
 } from "./theme";

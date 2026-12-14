@@ -7,25 +7,45 @@
 
 import { contrastRatio, themeColorVars } from "./css";
 import { componentTokens } from "./designTokens";
-import { PALETTE_FIELDS, isHexColor, type ColorMode, type OrcaTheme } from "./model";
+import { PALETTE_FIELDS, isHexColor, type ColorMode, type ThemePalette } from "./model";
 
 export interface ReadabilityWarning {
   mode: ColorMode;
-  /** Colour role of the text, such as "brand-contrast". */
+  /** Role of the text colour, the suffix of an --orca-color-* variable such as "brand-contrast". */
   foreground: string;
-  /** Colour role of the fill behind it, such as "brand". */
+  /** Role of the fill behind it, such as "brand". */
   background: string;
   foregroundHex: string;
   backgroundHex: string;
-  /** Contrast ratio to two decimals. */
+  /** Contrast ratio rounded down to two decimals, so it always reads as under `minimum`. */
   ratio: number;
-  /** WCAG AA for normal text. */
-  minimum: 4.5;
-  /** Component names from DESIGN.md, or a plain label for the base pairs. */
+  /** WCAG AA for normal text: 4.5. */
+  minimum: number;
+  /**
+   * DESIGN.md component names, or "body text" / "muted text" for the base
+   * pairs. For display: the names can change in a minor release.
+   */
   usedBy: string[];
 }
 
+export interface ThemeReadability {
+  /** Pairs under 4.5:1 in the checked modes. Empty means every checked mode passed. */
+  warnings: ReadabilityWarning[];
+  /**
+   * Modes not checked because their palette is missing or has a colour that is
+   * not #RRGGBB, as while an admin is still typing one. Show these as "not
+   * checked", not as passing.
+   */
+  unchecked: ColorMode[];
+}
+
+/** A theme document or a draft of one: only the palettes are read. */
+export interface ReadabilityDraft {
+  palettes?: Partial<Record<ColorMode, Partial<ThemePalette> | null>> | null;
+}
+
 const MINIMUM = 4.5;
+const MODES: readonly ColorMode[] = ["light", "dark"];
 
 /** Body and muted text on the two page backgrounds. */
 const BASE_PAIRS: { foreground: string; background: string; label: string }[] = [
@@ -35,21 +55,31 @@ const BASE_PAIRS: { foreground: string; background: string; label: string }[] = 
   { foreground: "text-muted", background: "canvas", label: "muted text" },
 ];
 
-function hasValidPalette(theme: OrcaTheme, mode: ColorMode): boolean {
-  const palette = theme?.palettes?.[mode] as unknown as Record<string, unknown> | undefined;
-  return !!palette && PALETTE_FIELDS.every((field) => isHexColor(palette[field]));
+function validPalette(draft: ReadabilityDraft | null | undefined, mode: ColorMode): ThemePalette | undefined {
+  const palette = draft?.palettes?.[mode] as Record<string, unknown> | null | undefined;
+  return palette && PALETTE_FIELDS.every((field) => isHexColor(palette[field]))
+    ? (palette as unknown as ThemePalette)
+    : undefined;
 }
 
 /**
- * Returns every text and fill pair of `theme` that falls under 4.5:1, merged
- * per colour mode and pair. A mode whose palette is not all valid hex colours
- * is skipped. Never throws.
+ * Checks a theme, or an admin's unfinished draft of one, for text that falls
+ * under WCAG AA's 4.5:1. It tests the text-on-fill pairs of DESIGN.md's
+ * components plus body and muted text on the page and card backgrounds, in
+ * each colour mode, and merges a pair used by several components into one
+ * warning. It only reports: nothing in the theme pipeline blocks on it.
+ * Never throws.
  */
-export function themeReadabilityWarnings(theme: OrcaTheme): ReadabilityWarning[] {
+export function themeReadabilityWarnings(theme: ReadabilityDraft | null | undefined): ThemeReadability {
   const warnings: ReadabilityWarning[] = [];
-  for (const mode of ["light", "dark"] as const) {
-    if (!hasValidPalette(theme, mode)) continue;
-    const vars = themeColorVars(theme.palettes[mode], mode) as Record<string, string>;
+  const unchecked: ColorMode[] = [];
+  for (const mode of MODES) {
+    const palette = validPalette(theme, mode);
+    if (!palette) {
+      unchecked.push(mode);
+      continue;
+    }
+    const vars: Partial<Record<string, string>> = themeColorVars(palette, mode);
     const pairs = new Map<string, { foreground: string; background: string; usedBy: string[] }>();
     const add = (foreground: string, background: string, name: string) => {
       const key = `${foreground}\u0000${background}`;
@@ -71,8 +101,10 @@ export function themeReadabilityWarnings(theme: OrcaTheme): ReadabilityWarning[]
     }
 
     for (const pair of pairs.values()) {
-      const foregroundHex = vars[`--orca-color-${pair.foreground}`].toUpperCase();
-      const backgroundHex = vars[`--orca-color-${pair.background}`].toUpperCase();
+      const foregroundHex = vars[`--orca-color-${pair.foreground}`]?.toUpperCase();
+      const backgroundHex = vars[`--orca-color-${pair.background}`]?.toUpperCase();
+      // A role the theme does not define; a test keeps designTokens.ts free of them.
+      if (!foregroundHex || !backgroundHex) continue;
       const ratio = contrastRatio(foregroundHex, backgroundHex);
       if (ratio >= MINIMUM) continue;
       warnings.push({
@@ -81,11 +113,11 @@ export function themeReadabilityWarnings(theme: OrcaTheme): ReadabilityWarning[]
         background: pair.background,
         foregroundHex,
         backgroundHex,
-        ratio: Math.round(ratio * 100) / 100,
+        ratio: Math.floor(ratio * 100) / 100,
         minimum: MINIMUM,
         usedBy: pair.usedBy,
       });
     }
   }
-  return warnings;
+  return { warnings, unchecked };
 }

@@ -53,9 +53,9 @@
     "build": "tailwindcss -i src/styles.css -o src/_compiled.css --minify && tsup && tsup --config tsup.federation.config.ts && node scripts/build-theme-bootstrap.mjs",
     "lint": "eslint .",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json",
     "design:generate": "bun scripts/generate-design-md.ts",
-    "design:check": "vitest run src/designMd.test.ts src/theme/designMd.test.ts src/theme/readability.test.ts",
+    "design:check": "vitest run src/designMd.test.ts src/theme/designMd.test.ts src/theme/readability.test.ts src/theme/css.test.ts",
     "showcase": "vite --config showcase/vite.config.ts",
     "showcase:build": "SHOWCASE_DEPLOY=docs vite build --config showcase/vite.config.ts",
     "prepublishOnly": "bun run typecheck && bun run test && bun run build"

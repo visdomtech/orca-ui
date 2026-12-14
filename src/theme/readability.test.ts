@@ -4,10 +4,10 @@ import { fileURLToPath } from "node:url";
 import { lint } from "@google/design.md/linter";
 import { describe, expect, it } from "vitest";
 
-import { contrastRatio } from "./css";
+import { contrastRatio, themeColorVars } from "./css";
 import { DEFAULT_THEME } from "./default";
 import { designMdFrontMatter, replaceFrontMatter } from "./designMd";
-import { componentTokens } from "./designTokens";
+import { componentTokens, type ComponentToken } from "./designTokens";
 import type { OrcaTheme } from "./model";
 import { themeReadabilityWarnings } from "./readability";
 
@@ -20,29 +20,36 @@ function themed(change: (theme: OrcaTheme) => void): OrcaTheme {
   return theme;
 }
 
+/** The warnings of a theme both of whose modes were checked. */
+function warningsOf(theme: OrcaTheme) {
+  const result = themeReadabilityWarnings(theme);
+  expect(result.unchecked).toEqual([]);
+  return result.warnings;
+}
+
 describe("themeReadabilityWarnings", () => {
   it("finds nothing wrong with the built-in theme", () => {
-    expect(themeReadabilityWarnings(DEFAULT_THEME)).toEqual([]);
+    expect(themeReadabilityWarnings(DEFAULT_THEME)).toEqual({ warnings: [], unchecked: [] });
   });
 
   it("warns when the soft button's brand text sits on a pale brand tint", () => {
-    const warnings = themeReadabilityWarnings(themed((t) => void (t.palettes.light.brand = "#FFFF66")));
+    const warnings = warningsOf(themed((t) => void (t.palettes.light.brand = "#FFFF66")));
     const soft = warnings.find((w) => w.usedBy.includes("button-soft"));
     expect(soft).toMatchObject({ mode: "light", foreground: "brand", background: "brand-soft", minimum: 4.5 });
     expect(soft!.ratio).toBeLessThan(4.5);
     expect(soft!.ratio).toBe(Math.round(soft!.ratio * 100) / 100);
-    expect(soft!.ratio).toBe(Math.round(contrastRatio(soft!.foregroundHex, soft!.backgroundHex) * 100) / 100);
+    expect(soft!.ratio).toBe(Math.floor(contrastRatio(soft!.foregroundHex, soft!.backgroundHex) * 100) / 100);
     expect(warnings.every((w) => w.mode === "light")).toBe(true);
   });
 
   it("warns about a primary button whose label cannot reach 4.5:1 on the brand", () => {
-    const warnings = themeReadabilityWarnings(themed((t) => void (t.palettes.light.brand = "#BB5566")));
+    const warnings = warningsOf(themed((t) => void (t.palettes.light.brand = "#BB5566")));
     const primary = warnings.find((w) => w.foreground === "brand-contrast" && w.background === "brand");
     expect(primary?.usedBy).toEqual(expect.arrayContaining(["button-primary", "subapp-header"]));
   });
 
   it("warns about grey muted text, naming the base pair", () => {
-    const warnings = themeReadabilityWarnings(themed((t) => void (t.palettes.light.textMuted = "#AAAAAA")));
+    const warnings = warningsOf(themed((t) => void (t.palettes.light.textMuted = "#AAAAAA")));
     const muted = warnings.find((w) => w.foreground === "text-muted" && w.background === "surface");
     expect(muted).toMatchObject({ mode: "light", foregroundHex: "#AAAAAA", backgroundHex: "#FFFFFF" });
     expect(muted!.usedBy).toContain("muted text");
@@ -53,9 +60,32 @@ describe("themeReadabilityWarnings", () => {
   });
 
   it("merges one pair used by several components into a single warning", () => {
-    const warnings = themeReadabilityWarnings(themed((t) => void (t.palettes.light.textMuted = "#AAAAAA")));
+    const warnings = warningsOf(themed((t) => void (t.palettes.light.textMuted = "#AAAAAA")));
     const keys = warnings.map((w) => `${w.mode} ${w.foreground} ${w.background}`);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("rounds the ratio down, so a pair just under 4.5:1 never reads as 4.5", () => {
+    // #0878D6 on white is 4.4988:1.
+    const warnings = warningsOf(themed((t) => void (t.palettes.light.textMuted = "#0878D6")));
+    const muted = warnings.find((w) => w.foreground === "text-muted" && w.background === "surface");
+    expect(muted).toMatchObject({ foregroundHex: "#0878D6", backgroundHex: "#FFFFFF", ratio: 4.49, minimum: 4.5 });
+    expect(warnings.every((w) => w.ratio < w.minimum)).toBe(true);
+  });
+
+  it("keeps each mode's components apart when both modes fail the same pair", () => {
+    const warnings = warningsOf(themed((t) => {
+      t.palettes.light.textMuted = "#AAAAAA";
+      t.palettes.dark.textMuted = "#555555";
+    }));
+    const components = (mode: string) => warnings
+      .filter((w) => w.mode === mode)
+      .flatMap((w) => w.usedBy)
+      .filter((name) => !name.includes(" "));
+    expect(components("light")).toContain("card-secondary-text");
+    expect(components("dark")).toContain("card-secondary-text-dark");
+    expect(components("light").every((name) => !name.endsWith("-dark"))).toBe(true);
+    expect(components("dark").every((name) => name.includes("-dark"))).toBe(true);
   });
 
   it("is deterministic", () => {
@@ -63,27 +93,59 @@ describe("themeReadabilityWarnings", () => {
     expect(themeReadabilityWarnings(theme)).toEqual(themeReadabilityWarnings(structuredClone(theme)));
   });
 
-  it("skips a mode with an invalid colour and still checks the other", () => {
+  it("lists a mode with an invalid colour as unchecked and still checks the other", () => {
     const theme = themed((t) => {
-      t.palettes.light.brand = "red";
+      t.palettes.light.brand = "#12";
       t.palettes.dark.textMuted = "#555555";
     });
-    let warnings: ReturnType<typeof themeReadabilityWarnings> = [];
-    expect(() => (warnings = themeReadabilityWarnings(theme))).not.toThrow();
+    const { warnings, unchecked } = themeReadabilityWarnings(theme);
+    expect(unchecked).toEqual(["light"]);
     expect(warnings.length).toBeGreaterThan(0);
     expect(warnings.every((w) => w.mode === "dark")).toBe(true);
   });
 
   it("checks a draft whose typography, radius and density are not filled in yet", () => {
     // The admin form may hold only the palettes while an admin edits them.
-    const draft = { palettes: themed((t) => void (t.palettes.light.textMuted = "#AAAAAA")).palettes } as OrcaTheme;
-    let warnings: ReturnType<typeof themeReadabilityWarnings> = [];
-    expect(() => (warnings = themeReadabilityWarnings(draft))).not.toThrow();
+    const { palettes } = themed((t) => void (t.palettes.light.textMuted = "#AAAAAA"));
+    const { warnings, unchecked } = themeReadabilityWarnings({ palettes });
+    expect(unchecked).toEqual([]);
     expect(warnings.some((w) => w.foreground === "text-muted")).toBe(true);
   });
 
-  it("does not throw on a theme with no palettes", () => {
-    expect(themeReadabilityWarnings({} as OrcaTheme)).toEqual([]);
+  it("checks a draft with one mode filled in, listing the other as unchecked", () => {
+    const { dark } = themed((t) => void (t.palettes.dark.textMuted = "#555555")).palettes;
+    const { warnings, unchecked } = themeReadabilityWarnings({ palettes: { dark } });
+    expect(unchecked).toEqual(["light"]);
+    expect(warnings.some((w) => w.mode === "dark" && w.foreground === "text-muted")).toBe(true);
+  });
+
+  it.each([undefined, null, {}, { palettes: null }])("lists both modes as unchecked for %j", (draft) => {
+    expect(themeReadabilityWarnings(draft)).toEqual({ warnings: [], unchecked: ["light", "dark"] });
+  });
+
+  it("skips a component whose colour role the theme does not define, instead of throwing", () => {
+    // Simulates a typo in designTokens.ts; the test below catches the typo itself.
+    const list = componentTokens() as ComponentToken[];
+    list.push({ name: "typo", mode: "light", props: [
+      { key: "backgroundColor", value: { color: "surface" } },
+      { key: "textColor", value: { color: "text-mute" } },
+    ] });
+    try {
+      expect(themeReadabilityWarnings(DEFAULT_THEME)).toEqual({ warnings: [], unchecked: [] });
+    } finally {
+      list.pop();
+    }
+  });
+
+  it("uses only colour roles the theme defines in every component", () => {
+    for (const component of componentTokens()) {
+      const vars = themeColorVars(DEFAULT_THEME.palettes[component.mode], component.mode) as Record<string, string>;
+      for (const { key, value } of component.props) {
+        if (!("color" in value)) continue;
+        expect(vars, `${component.name} ${key} uses the unknown colour role "${value.color}"`)
+          .toHaveProperty([`--orca-color-${value.color}`]);
+      }
+    }
   });
 
   // The linter's contrast-ratio rule reads the generated front matter, so it is
@@ -112,7 +174,7 @@ describe("themeReadabilityWarnings", () => {
       .map((f) => f.path!.replace(/^components\./, ""))
       .sort();
     const known = new Set(componentTokens().map((c) => c.name));
-    const ours = themeReadabilityWarnings(theme)
+    const ours = warningsOf(theme)
       .flatMap((w) => w.usedBy)
       .filter((name) => known.has(name))
       .sort();

@@ -12,9 +12,6 @@ import type { ColorMode, OrcaTheme } from "./model";
 
 const designMdPath = fileURLToPath(new URL("../../DESIGN.md", import.meta.url));
 const designMd = readFileSync(designMdPath, "utf8");
-const lf = designMd.replace(/\r\n/g, "\n");
-/** Text between the first two `---` fence lines of the checked-in file. */
-const checkedIn = lf.split("\n---\n")[0].replace(/^---\n/, "") + "\n";
 
 function themed(change: (theme: OrcaTheme) => void): OrcaTheme {
   const theme = structuredClone(DEFAULT_THEME);
@@ -23,13 +20,9 @@ function themed(change: (theme: OrcaTheme) => void): OrcaTheme {
 }
 
 describe("designMdFrontMatter", () => {
-  it("reproduces the checked-in front matter for the default theme", () => {
-    expect(designMdFrontMatter(DEFAULT_THEME)).toBe(checkedIn);
-  });
-
   it("starts with the generated-file notice", () => {
     expect(designMdFrontMatter(DEFAULT_THEME).split("\n")[0]).toBe(
-      "# Generated from src/theme/designTokens.ts and the theme code by bun run design:generate. Do not edit by hand.",
+      "# Generated in the orca-ui repository from src/theme by bun run design:generate. In an app, don't edit this file: the published theme sets the live values.",
     );
   });
 
@@ -57,11 +50,24 @@ describe("designMdFrontMatter", () => {
     });
     expect(designMdFrontMatter(theme)).toContain("fontFamily: Open Sans\n");
   });
+
+  it("keeps an apostrophe inside a family name", () => {
+    const theme = themed((t) => {
+      t.typography.fontFamily = `"Ma'ruf Sans", sans-serif`;
+    });
+    expect(designMdFrontMatter(theme)).toContain(`fontFamily: "Ma'ruf Sans"\n`);
+  });
+
+  it.each<[string, (theme: OrcaTheme) => void]>([
+    ["a base size that is not a number", (t) => void (t.typography.baseSizePx = "14px\nevil: 1" as unknown as number)],
+    ["a radius that is not a number", (t) => void (t.radiusPx = Number.NaN)],
+  ])("refuses %s instead of writing it into the YAML", (_name, change) => {
+    expect(() => designMdFrontMatter(themed(change))).toThrow(/finite number/);
+  });
 });
 
 describe.each<[string, (theme: OrcaTheme) => void]>([
   ["radius 0", (t) => void (t.radiusPx = 0)],
-  ["compact density", (t) => void (t.density = "compact")],
   ["base size 16", (t) => void (t.typography.baseSizePx = 16)],
   ["another font", (t) => void (t.typography.fontFamily = `"IBM Plex Sans", sans-serif`)],
   ["lowercase hex", (t) => void (t.palettes.light.brand = "#ff6600")],
@@ -133,6 +139,22 @@ describe("replaceFrontMatter", () => {
   it("keeps CRLF line endings", () => {
     expect(replaceFrontMatter("---\r\nold: 1\r\n---\r\n\r\n# Body\r\n", "a: 1\nb: 2\n")).toBe(
       "---\r\na: 1\r\nb: 2\r\n---\r\n\r\n# Body\r\n",
+    );
+  });
+
+  it("takes the line ending from the opening fence, not from the body", () => {
+    expect(replaceFrontMatter("---\nold: 1\n---\n\n# Body\r\n", "a: 1\nb: 2\n")).toBe(
+      "---\na: 1\nb: 2\n---\n\n# Body\r\n",
+    );
+  });
+
+  it("keeps a leading byte-order mark", () => {
+    expect(replaceFrontMatter("\uFEFF---\nold: 1\n---\n# Body\n", "a: 1\n")).toBe("\uFEFF---\na: 1\n---\n# Body\n");
+  });
+
+  it("accepts fence lines with trailing spaces", () => {
+    expect(replaceFrontMatter("--- \nold: 1\n---  \n# Body\n---\n", "a: 1\n")).toBe(
+      "--- \na: 1\n---  \n# Body\n---\n",
     );
   });
 

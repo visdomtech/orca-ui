@@ -1,5 +1,5 @@
 ---
-# Generated from src/theme/designTokens.ts and the theme code by bun run design:generate. Do not edit by hand.
+# Generated in the orca-ui repository from src/theme by bun run design:generate. In an app, don't edit this file: the published theme sets the live values.
 version: alpha
 name: Orca
 description: >-
@@ -422,9 +422,10 @@ Two rules come before everything else:
    [Components](#components); use them anyway. Hand-written chrome is the
    exception.
 
-The token block above is generated from orca-ui's theme code and lists the
-built-in default values. To change one, edit `src/theme` and run
-`bun run design:generate`.
+The token block above lists the built-in default values. In an app, the theme
+an admin publishes sets the live colours, fonts, radius and density: read them
+through the `--orca-*` variables and don't edit this file. (In the orca-ui
+repository the block is generated from `src/theme` by `bun run design:generate`.)
 
 The full runtime contract (the published theme document, the bootstrap, color
 mode, troubleshooting) is in `@docs/guide/orca-theme.md` (in an installed app:

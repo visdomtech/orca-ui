@@ -6,12 +6,12 @@
  * Pure data: no node or DOM imports, so the readability check can use it too.
  */
 
-import type { DENSITY_SCALE } from "./css";
+import { BUTTON_SM_RADIUS_OFFSET, type DENSITY_SCALE } from "./css";
 import type { ColorMode, Density } from "./model";
 
 /** The first line of the generated front matter. */
 export const GENERATED_NOTICE =
-  "Generated from src/theme/designTokens.ts and the theme code by bun run design:generate. Do not edit by hand.";
+  "Generated in the orca-ui repository from src/theme by bun run design:generate. In an app, don't edit this file: the published theme sets the live values.";
 
 export const DESCRIPTION = [
   "Design system for the Orca host and every Orca sub-app. Token names match the",
@@ -108,7 +108,7 @@ const height = (name: string): ComponentProp => ({ key: "height", value: { ref: 
 const width = (name: string): ComponentProp => ({ key: "width", value: { ref: `spacing.${name}` } });
 const heightPx = (px: number): ComponentProp => ({ key: "height", value: { px } });
 const sizePx = (px: number): ComponentProp => ({ key: "size", value: { px } });
-/** Radius plus an offset, like antd's small button (radius - 1). */
+/** Radius plus an offset, like antd's small button. */
 const roundedFromRadius = (radiusOffset: number): ComponentProp => ({ key: "rounded", value: { radiusOffset } });
 
 const component = (name: string, mode: ColorMode, ...props: ComponentProp[]): ComponentToken => ({ name, mode, props });
@@ -120,7 +120,7 @@ let components: ComponentToken[] | undefined;
  * calls it (most apps) drops the data: a module-level array built from
  * function calls would stay in every consumer's bundle.
  */
-export function componentTokens(): ComponentToken[] {
+export function componentTokens(): readonly ComponentToken[] {
   components ??= [
     component("page", "light", bg("canvas"), fg("text"), type("body-md"), padding("container-padding")),
     component("page-dark", "dark", bg("canvas"), fg("text")),
@@ -150,7 +150,7 @@ export function componentTokens(): ComponentToken[] {
     component("button-danger-dark", "dark", bg("danger"), fg("danger-contrast")),
     component("button-danger-dark-hover", "dark", bg("danger-hover"), fg("danger-contrast")),
     component("button-danger-dark-active", "dark", bg("danger-active"), fg("danger-contrast")),
-    component("button-sm", "light", height("control-height-sm"), roundedFromRadius(-1)),
+    component("button-sm", "light", height("control-height-sm"), roundedFromRadius(BUTTON_SM_RADIUS_OFFSET)),
     component("input", "light", bg("surface"), fg("text"), rounded("md"), height("control-height")),
     component("table-header", "light", bg("canvas"), fg("text"), type("body-strong")),
     component("table-header-dark", "dark", bg("canvas"), fg("text")),

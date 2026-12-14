@@ -48,8 +48,9 @@ copy and what not to do. It ships in the package, so any app can point its agent
 `node_modules/@doublefin/orca-ui/DESIGN.md`.
 
 The token block at the top of DESIGN.md is generated from the theme code by
-`bun run design:generate`: colours, radii, spacing and modal widths come from `src/theme`,
-and the hand-chosen values (type scale, motion, the component list) from
+`bun run design:generate`: colours, radii and spacing come from `src/theme`, modal widths
+from `src/modalWidths.ts`, fonts and the base size from the default theme, and the
+hand-chosen values (type scale, motion, the component list) from
 `src/theme/designTokens.ts`. Edit those, then regenerate; don't edit the front matter by
 hand. `bun run design:check` fails when the file is stale, lints it, checks that the button
 and table colours the antd theme sets still match, that the values its prose repeats match
@@ -58,8 +59,11 @@ falls back to the built-in default; CI runs it. The prose is still written by ha
 it when the look changes. Token names are part of the published package, so renaming or
 removing one is a breaking change.
 
-To check a draft theme, `themeReadabilityWarnings(theme)` returns the text and fill pairs
-that fall under WCAG AA (4.5:1). It only reports; it never blocks a theme.
+To check a draft theme, `themeReadabilityWarnings(theme)` returns `{ warnings, unchecked }`:
+the text and fill pairs that fall under WCAG AA (4.5:1), and the colour modes it could not
+check because a colour is missing or not `#RRGGBB` yet. Show an unchecked mode as "not
+checked", not as passing. It accepts a partial draft, never throws, and only reports; it
+never blocks a theme.
 
 ## Development
 

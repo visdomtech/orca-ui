@@ -36,7 +36,8 @@ const px = (d: ResolvedDimension | undefined) => (d ? `${d.value}${d.unit}` : un
 const hex = (value: unknown) => (value as { hex?: string } | undefined)?.hex?.toLowerCase();
 
 // Every variable themeCssVars writes falls in exactly one of these groups, so a
-// new variable fails "accounts for every theme variable" until it is documented.
+// new variable fails "accounts for every theme variable" until it is listed in
+// src/theme/designTokens.ts (SPACING, RADIUS or PROSE_ONLY) or added to FONT here.
 const FONT = new Set(["--orca-font-family", "--orca-font-mono", "--orca-font-size"]);
 /** Variables whose fallback in src/styles.css may be antd's matching variable instead of a literal. */
 const ANTD_FALLBACKS: Record<string, string> = {
@@ -65,7 +66,10 @@ describe("DESIGN.md", () => {
     const unaccounted = Object.keys(themeCssVars(DEFAULT_THEME, "light")).filter(
       (name) => !isColorToken(name) && !PROSE_ONLY.has(name) && !(name in RADIUS) && !FONT.has(name) && !spacing.has(name),
     );
-    expect(unaccounted).toEqual([]);
+    expect(
+      unaccounted,
+      "theme variables DESIGN.md does not list: add each to SPACING, RADIUS or PROSE_ONLY in src/theme/designTokens.ts, then run `bun run design:generate`",
+    ).toEqual([]);
     for (const name of PROSE_ONLY) expect(prose, name).toContain(name);
   });
 

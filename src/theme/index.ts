@@ -28,7 +28,7 @@ export {
 export type { ThemeVars } from "./css";
 
 export { themeReadabilityWarnings } from "./readability";
-export type { ReadabilityWarning } from "./readability";
+export type { ReadabilityDraft, ReadabilityWarning, ThemeReadability } from "./readability";
 
 export {
   THEME_CACHE_KEY,

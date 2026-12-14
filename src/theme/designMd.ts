@@ -37,9 +37,16 @@ function fontScalar(family: string): string {
   return /^[A-Za-z][\w -]*$/.test(family) && !KEYWORDS.test(family) ? family : quoted(family);
 }
 
-/** The first family of a CSS font stack, without quotes. */
+/** The first family of a CSS font stack, without the quotes around it. */
 function firstFamily(stack: string): string {
-  return stack.split(",")[0].replace(/["']/g, "").trim();
+  return stack.split(",")[0].trim().replace(/^(["'])(.*)\1$/, "$2");
+}
+
+/** Pixel values are printed into the YAML as written, so anything but a number is refused. */
+function assertPx(value: unknown, name: string): void {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`designMdFrontMatter: ${name} must be a finite number, got ${JSON.stringify(value)}`);
+  }
 }
 
 function emit(entries: Entry[], indent: number, out: string[]): void {
@@ -80,8 +87,10 @@ function componentValue(prop: ComponentProp, mode: ColorMode, radius: number): s
 
 /** The YAML between DESIGN.md's `---` fences for `theme`, LF-terminated. */
 export function designMdFrontMatter(theme: OrcaTheme): string {
-  const light = themeCssVars(theme, "light");
   const { fontFamily, monoFontFamily, baseSizePx } = theme.typography;
+  assertPx(baseSizePx, "typography.baseSizePx");
+  assertPx(theme.radiusPx, "radiusPx");
+  const light = themeCssVars(theme, "light");
 
   const typography = TYPE_SCALE.map(({ name, mono, size, weight, lineHeight, letterSpacing, fontFeature }): Entry => {
     const props: Entry[] = [
@@ -150,13 +159,13 @@ export function designMdFrontMatter(theme: OrcaTheme): string {
 
 /**
  * Swaps the text between the first two `---` fence lines for `yaml` and leaves
- * everything else, including the document's line endings, as it was.
+ * everything else as it was. The YAML takes the opening fence's line ending.
  */
 export function replaceFrontMatter(doc: string, yaml: string): string {
-  const eol = doc.includes("\r\n") ? "\r\n" : "\n";
-  const open = /^---\r?\n/.exec(doc);
+  const open = /^\uFEFF?---[ \t]*(\r?\n)/.exec(doc);
   if (!open) throw new Error("DESIGN.md has no front matter: expected a leading --- line");
-  const close = /\r?\n---(?=\r?\n|$)/.exec(doc.slice(open[0].length - 1));
+  const eol = open[1];
+  const close = /\r?\n---[ \t]*(?=\r?\n|$)/.exec(doc.slice(open[0].length - 1));
   if (!close) throw new Error("DESIGN.md front matter is not closed by a --- line");
   const end = open[0].length - 1 + close.index + close[0].indexOf("-"); // start of the closing fence line
   return doc.slice(0, open[0].length) + yaml.replace(/\r?\n/g, eol) + doc.slice(end);
