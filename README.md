@@ -59,11 +59,12 @@ falls back to the built-in default; CI runs it. The prose is still written by ha
 it when the look changes. Token names are part of the published package, so renaming or
 removing one is a breaking change.
 
-To check a draft theme, `themeReadabilityWarnings(theme)` returns `{ warnings, unchecked }`:
+To check a draft theme, `checkThemeReadability(theme)` returns `{ warnings, unchecked }`:
 the text and fill pairs that fall under WCAG AA (4.5:1), and the colour modes it could not
 check because a colour is missing or not `#RRGGBB` yet. Show an unchecked mode as "not
-checked", not as passing. It accepts a partial draft, never throws, and only reports; it
-never blocks a theme.
+checked", not as passing; while an admin types, keeping that mode's last result on screen,
+marked as out of date, avoids flicker. It accepts a partial draft, never throws, and only
+reports; it never blocks a theme.
 
 ## Development
 

@@ -34,14 +34,18 @@ export interface ThemeReadability {
   /**
    * Modes not checked because their palette is missing or has a colour that is
    * not #RRGGBB, as while an admin is still typing one. Show these as "not
-   * checked", not as passing.
+   * checked", not as passing; to avoid flicker while typing, a page can keep
+   * the mode's last result on screen, marked as out of date.
    */
   unchecked: ColorMode[];
 }
 
-/** A theme document or a draft of one: only the palettes are read. */
+/**
+ * A theme document or a draft of one: only the palettes are read. A field
+ * cleared to null or undefined counts as not filled in.
+ */
 export interface ReadabilityDraft {
-  palettes?: Partial<Record<ColorMode, Partial<ThemePalette> | null>> | null;
+  palettes?: { [M in ColorMode]?: { [F in keyof ThemePalette]?: string | null | undefined } | null | undefined } | null | undefined;
 }
 
 const MINIMUM = 4.5;
@@ -70,7 +74,7 @@ function validPalette(draft: ReadabilityDraft | null | undefined, mode: ColorMod
  * warning. It only reports: nothing in the theme pipeline blocks on it.
  * Never throws.
  */
-export function themeReadabilityWarnings(theme: ReadabilityDraft | null | undefined): ThemeReadability {
+export function checkThemeReadability(theme: ReadabilityDraft | null | undefined): ThemeReadability {
   const warnings: ReadabilityWarning[] = [];
   const unchecked: ColorMode[] = [];
   for (const mode of MODES) {
@@ -101,10 +105,12 @@ export function themeReadabilityWarnings(theme: ReadabilityDraft | null | undefi
     }
 
     for (const pair of pairs.values()) {
-      const foregroundHex = vars[`--orca-color-${pair.foreground}`]?.toUpperCase();
-      const backgroundHex = vars[`--orca-color-${pair.background}`]?.toUpperCase();
-      // A role the theme does not define; a test keeps designTokens.ts free of them.
-      if (!foregroundHex || !backgroundHex) continue;
+      const foreground = vars[`--orca-color-${pair.foreground}`];
+      const background = vars[`--orca-color-${pair.background}`];
+      // A role the theme does not define, or an rgba() one; a test keeps designTokens.ts free of both.
+      if (!isHexColor(foreground) || !isHexColor(background)) continue;
+      const foregroundHex = foreground.toUpperCase();
+      const backgroundHex = background.toUpperCase();
       const ratio = contrastRatio(foregroundHex, backgroundHex);
       if (ratio >= MINIMUM) continue;
       warnings.push({

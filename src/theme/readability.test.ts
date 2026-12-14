@@ -8,8 +8,8 @@ import { contrastRatio, themeColorVars } from "./css";
 import { DEFAULT_THEME } from "./default";
 import { designMdFrontMatter, replaceFrontMatter } from "./designMd";
 import { componentTokens, type ComponentToken } from "./designTokens";
-import type { OrcaTheme } from "./model";
-import { themeReadabilityWarnings } from "./readability";
+import { isHexColor, type OrcaTheme } from "./model";
+import { checkThemeReadability } from "./readability";
 
 const designMdPath = fileURLToPath(new URL("../../DESIGN.md", import.meta.url));
 const designMd = readFileSync(designMdPath, "utf8");
@@ -22,14 +22,14 @@ function themed(change: (theme: OrcaTheme) => void): OrcaTheme {
 
 /** The warnings of a theme both of whose modes were checked. */
 function warningsOf(theme: OrcaTheme) {
-  const result = themeReadabilityWarnings(theme);
+  const result = checkThemeReadability(theme);
   expect(result.unchecked).toEqual([]);
   return result.warnings;
 }
 
-describe("themeReadabilityWarnings", () => {
+describe("checkThemeReadability", () => {
   it("finds nothing wrong with the built-in theme", () => {
-    expect(themeReadabilityWarnings(DEFAULT_THEME)).toEqual({ warnings: [], unchecked: [] });
+    expect(checkThemeReadability(DEFAULT_THEME)).toEqual({ warnings: [], unchecked: [] });
   });
 
   it("warns when the soft button's brand text sits on a pale brand tint", () => {
@@ -90,7 +90,7 @@ describe("themeReadabilityWarnings", () => {
 
   it("is deterministic", () => {
     const theme = themed((t) => void (t.palettes.light.textMuted = "#AAAAAA"));
-    expect(themeReadabilityWarnings(theme)).toEqual(themeReadabilityWarnings(structuredClone(theme)));
+    expect(checkThemeReadability(theme)).toEqual(checkThemeReadability(structuredClone(theme)));
   });
 
   it("lists a mode with an invalid colour as unchecked and still checks the other", () => {
@@ -98,7 +98,7 @@ describe("themeReadabilityWarnings", () => {
       t.palettes.light.brand = "#12";
       t.palettes.dark.textMuted = "#555555";
     });
-    const { warnings, unchecked } = themeReadabilityWarnings(theme);
+    const { warnings, unchecked } = checkThemeReadability(theme);
     expect(unchecked).toEqual(["light"]);
     expect(warnings.length).toBeGreaterThan(0);
     expect(warnings.every((w) => w.mode === "dark")).toBe(true);
@@ -107,20 +107,26 @@ describe("themeReadabilityWarnings", () => {
   it("checks a draft whose typography, radius and density are not filled in yet", () => {
     // The admin form may hold only the palettes while an admin edits them.
     const { palettes } = themed((t) => void (t.palettes.light.textMuted = "#AAAAAA"));
-    const { warnings, unchecked } = themeReadabilityWarnings({ palettes });
+    const { warnings, unchecked } = checkThemeReadability({ palettes });
     expect(unchecked).toEqual([]);
     expect(warnings.some((w) => w.foreground === "text-muted")).toBe(true);
   });
 
   it("checks a draft with one mode filled in, listing the other as unchecked", () => {
     const { dark } = themed((t) => void (t.palettes.dark.textMuted = "#555555")).palettes;
-    const { warnings, unchecked } = themeReadabilityWarnings({ palettes: { dark } });
+    const { warnings, unchecked } = checkThemeReadability({ palettes: { dark } });
     expect(unchecked).toEqual(["light"]);
     expect(warnings.some((w) => w.mode === "dark" && w.foreground === "text-muted")).toBe(true);
   });
 
+  it("treats a field cleared to null as not filled in", () => {
+    const { light, dark } = DEFAULT_THEME.palettes;
+    const result = checkThemeReadability({ palettes: { light: { ...light, brand: null }, dark: { ...dark, text: undefined } } });
+    expect(result).toEqual({ warnings: [], unchecked: ["light", "dark"] });
+  });
+
   it.each([undefined, null, {}, { palettes: null }])("lists both modes as unchecked for %j", (draft) => {
-    expect(themeReadabilityWarnings(draft)).toEqual({ warnings: [], unchecked: ["light", "dark"] });
+    expect(checkThemeReadability(draft)).toEqual({ warnings: [], unchecked: ["light", "dark"] });
   });
 
   it("skips a component whose colour role the theme does not define, instead of throwing", () => {
@@ -131,7 +137,24 @@ describe("themeReadabilityWarnings", () => {
       { key: "textColor", value: { color: "text-mute" } },
     ] });
     try {
-      expect(themeReadabilityWarnings(DEFAULT_THEME)).toEqual({ warnings: [], unchecked: [] });
+      // The check reads the same cached list, so the entry above reaches it.
+      expect(componentTokens().at(-1)?.name).toBe("typo");
+      expect(checkThemeReadability(DEFAULT_THEME)).toEqual({ warnings: [], unchecked: [] });
+    } finally {
+      list.pop();
+    }
+  });
+
+  it("skips a component whose colour role is not a hex colour, instead of reporting NaN", () => {
+    // focus-ring is an rgba() value, which has no WCAG ratio here.
+    const list = componentTokens() as ComponentToken[];
+    list.push({ name: "rgba", mode: "light", props: [
+      { key: "backgroundColor", value: { color: "surface" } },
+      { key: "textColor", value: { color: "focus-ring" } },
+    ] });
+    try {
+      expect(componentTokens().at(-1)?.name).toBe("rgba");
+      expect(checkThemeReadability(DEFAULT_THEME)).toEqual({ warnings: [], unchecked: [] });
     } finally {
       list.pop();
     }
@@ -142,8 +165,9 @@ describe("themeReadabilityWarnings", () => {
       const vars = themeColorVars(DEFAULT_THEME.palettes[component.mode], component.mode) as Record<string, string>;
       for (const { key, value } of component.props) {
         if (!("color" in value)) continue;
-        expect(vars, `${component.name} ${key} uses the unknown colour role "${value.color}"`)
-          .toHaveProperty([`--orca-color-${value.color}`]);
+        const hex = vars[`--orca-color-${value.color}`];
+        expect(isHexColor(hex), `${component.name} ${key} uses "${value.color}", which is ${hex ?? "not a theme colour"}, not #RRGGBB`)
+          .toBe(true);
       }
     }
   });
@@ -184,7 +208,7 @@ describe("themeReadabilityWarnings", () => {
 });
 
 describe("bundle size", () => {
-  it("leaves the component table out of a bundle that does not call themeReadabilityWarnings", async () => {
+  it("leaves the component table out of a bundle that does not call checkThemeReadability", async () => {
     const { build } = await import("esbuild");
     const result = await build({
       stdin: { contents: 'export { contrastOn } from "./src/theme/index.ts";', resolveDir: process.cwd(), loader: "ts" },

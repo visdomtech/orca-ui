@@ -1,7 +1,8 @@
 /**
  * Writes DESIGN.md's YAML front matter from the theme code. Colours, radii and
- * spacing come from `themeCssVars` and `DENSITY_SCALE`, so they cannot drift;
- * the hand-chosen rest lives in designTokens.ts. Used by `bun run
+ * spacing come from `themeCssVars` and `DENSITY_SCALE`, modal widths from
+ * `MODAL_WIDTHS`, and fonts and the base size from the theme, so they cannot
+ * drift; the hand-chosen rest lives in designTokens.ts. Used by `bun run
  * design:generate` and by the tests; nothing here touches node or the DOM.
  */
 
@@ -20,7 +21,7 @@ import {
   TYPE_SCALE,
   type ComponentProp,
 } from "./designTokens";
-import type { ColorMode, OrcaTheme } from "./model";
+import { BASE_SIZE_PX, inRange, RADIUS_PX, type ColorMode, type OrcaTheme } from "./model";
 
 /** A YAML node: a ready-to-print scalar, a block of entries, or folded (`>-`) text lines. */
 type Node = string | Entry[] | { folded: readonly string[] };
@@ -37,15 +38,17 @@ function fontScalar(family: string): string {
   return /^[A-Za-z][\w -]*$/.test(family) && !KEYWORDS.test(family) ? family : quoted(family);
 }
 
-/** The first family of a CSS font stack, without the quotes around it. */
+/** The first family of a CSS font stack, without the quotes around it; a quoted name may hold commas. */
 function firstFamily(stack: string): string {
-  return stack.split(",")[0].trim().replace(/^(["'])(.*)\1$/, "$2");
+  const [, doubleQuoted, singleQuoted, bare] = /^\s*(?:"([^"]*)"|'([^']*)'|([^,]*))/.exec(stack)!;
+  return (doubleQuoted ?? singleQuoted ?? bare).trim();
 }
 
-/** Pixel values are printed into the YAML as written, so anything but a number is refused. */
-function assertPx(value: unknown, name: string): void {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new Error(`designMdFrontMatter: ${name} must be a finite number, got ${JSON.stringify(value)}`);
+/** Pixel values are printed into the YAML as written, so only the range parseTheme accepts gets through. */
+function assertPx(value: unknown, name: string, range: { min: number; max: number }): void {
+  if (!inRange(value, range)) {
+    const shown = typeof value === "number" ? String(value) : JSON.stringify(value);
+    throw new Error(`designMdFrontMatter: ${name} must be a number from ${range.min} to ${range.max}, got ${shown}`);
   }
 }
 
@@ -85,11 +88,14 @@ function componentValue(prop: ComponentProp, mode: ColorMode, radius: number): s
   return `${Math.max(radius + value.radiusOffset, 0)}px`;
 }
 
-/** The YAML between DESIGN.md's `---` fences for `theme`, LF-terminated. */
+/**
+ * The YAML between DESIGN.md's `---` fences for `theme`, LF-terminated. Throws
+ * when the base size or radius is outside the range parseTheme accepts.
+ */
 export function designMdFrontMatter(theme: OrcaTheme): string {
   const { fontFamily, monoFontFamily, baseSizePx } = theme.typography;
-  assertPx(baseSizePx, "typography.baseSizePx");
-  assertPx(theme.radiusPx, "radiusPx");
+  assertPx(baseSizePx, "typography.baseSizePx", BASE_SIZE_PX);
+  assertPx(theme.radiusPx, "radiusPx", RADIUS_PX);
   const light = themeCssVars(theme, "light");
 
   const typography = TYPE_SCALE.map(({ name, mono, size, weight, lineHeight, letterSpacing, fontFeature }): Entry => {

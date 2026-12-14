@@ -21,13 +21,12 @@ export {
   alpha,
   applyThemeVars,
   contrastOn,
-  contrastRatio,
   mix,
   themeCssVars,
 } from "./css";
 export type { ThemeVars } from "./css";
 
-export { themeReadabilityWarnings } from "./readability";
+export { checkThemeReadability } from "./readability";
 export type { ReadabilityDraft, ReadabilityWarning, ThemeReadability } from "./readability";
 
 export {

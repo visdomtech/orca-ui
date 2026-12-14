@@ -10,7 +10,7 @@ import { orcaAntdTheme } from "./antdTheme";
 import { MODAL_WIDTHS } from "./modalWidths";
 import { themeCssVars } from "./theme/css";
 import { DEFAULT_THEME } from "./theme/default";
-import { designMdFrontMatter } from "./theme/designMd";
+import { designMdFrontMatter, replaceFrontMatter } from "./theme/designMd";
 import { PROSE_ONLY, RADIUS, SPACING } from "./theme/designTokens";
 import type { ColorMode } from "./theme/model";
 
@@ -48,11 +48,9 @@ const isColorToken = (name: string) => name.startsWith("--orca-color-") && !PROS
 
 describe("DESIGN.md", () => {
   it("front matter is generated from the theme code", () => {
-    const lf = designMd.replace(/\r\n/g, "\n");
-    const actual = lf.slice(lf.indexOf("---\n") + 4, lf.indexOf("\n---\n", 4) + 1);
-    expect(actual, "DESIGN.md tokens are out of date: run `bun run design:generate`").toBe(
-      designMdFrontMatter(DEFAULT_THEME),
-    );
+    // The same swap the generator makes, so the two can't disagree about the fences.
+    const regenerated = replaceFrontMatter(designMd, designMdFrontMatter(DEFAULT_THEME));
+    expect(regenerated, "DESIGN.md tokens are out of date: run `bun run design:generate`").toBe(designMd);
   });
 
   it("lints without errors or warnings, including its file references", () => {
@@ -68,7 +66,7 @@ describe("DESIGN.md", () => {
     );
     expect(
       unaccounted,
-      "theme variables DESIGN.md does not list: add each to SPACING, RADIUS or PROSE_ONLY in src/theme/designTokens.ts, then run `bun run design:generate`",
+      "theme variables DESIGN.md does not list: add each to SPACING, RADIUS or PROSE_ONLY in src/theme/designTokens.ts (font variables: FONT in this file), then run `bun run design:generate`",
     ).toEqual([]);
     for (const name of PROSE_ONLY) expect(prose, name).toContain(name);
   });

@@ -102,7 +102,10 @@ export function relativeLuminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** WCAG contrast ratio of two #RRGGBB colours, from 1 to 21, in either order. */
+/**
+ * WCAG contrast ratio of two #RRGGBB colours, from 1 to 21, in either order.
+ * Any other input gives NaN, so check `isHexColor` first.
+ */
 export function contrastRatio(a: string, b: string): number {
   const la = relativeLuminance(a);
   const lb = relativeLuminance(b);

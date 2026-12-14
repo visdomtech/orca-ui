@@ -58,11 +58,21 @@ describe("designMdFrontMatter", () => {
     expect(designMdFrontMatter(theme)).toContain(`fontFamily: "Ma'ruf Sans"\n`);
   });
 
-  it.each<[string, (theme: OrcaTheme) => void]>([
-    ["a base size that is not a number", (t) => void (t.typography.baseSizePx = "14px\nevil: 1" as unknown as number)],
-    ["a radius that is not a number", (t) => void (t.radiusPx = Number.NaN)],
-  ])("refuses %s instead of writing it into the YAML", (_name, change) => {
-    expect(() => designMdFrontMatter(themed(change))).toThrow(/finite number/);
+  it("keeps a comma inside a quoted family name", () => {
+    const theme = themed((t) => {
+      t.typography.fontFamily = `"Foo, Bar", serif`;
+    });
+    expect(designMdFrontMatter(theme)).toContain(`fontFamily: "Foo, Bar"\n`);
+  });
+
+  it.each<[string, (theme: OrcaTheme) => void, RegExp]>([
+    ["a base size that is not a number", (t) => void (t.typography.baseSizePx = "14px\nevil: 1" as unknown as number), /got "14px\\nevil: 1"/],
+    ["a radius that is NaN", (t) => void (t.radiusPx = Number.NaN), /radiusPx .* got NaN/],
+    ["an infinite base size", (t) => void (t.typography.baseSizePx = Number.POSITIVE_INFINITY), /got Infinity/],
+    ["a negative radius", (t) => void (t.radiusPx = -5), /radiusPx must be a number from 0 to 32, got -5/],
+    ["a base size parseTheme would reject", (t) => void (t.typography.baseSizePx = 30), /baseSizePx must be a number from 12 to 20, got 30/],
+  ])("refuses %s instead of writing it into the YAML", (_name, change, message) => {
+    expect(() => designMdFrontMatter(themed(change))).toThrow(message);
   });
 });
 
