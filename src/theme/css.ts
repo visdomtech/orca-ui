@@ -93,16 +93,26 @@ export function alpha(hex: string, opacity: number): string {
   return `rgba(${r}, ${g}, ${b}, ${opacity})`;
 }
 
-/** Black or white, whichever reads better on `hex`. */
-export function contrastOn(hex: string): string {
+/** WCAG 2.x relative luminance of a #RRGGBB colour, from 0 (black) to 1 (white). */
+export function relativeLuminance(hex: string): number {
   const [r, g, b] = rgb(hex).map((channel) => {
     const c = channel / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG contrast ratio of two #RRGGBB colours, from 1 to 21, in either order. */
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Black or white, whichever reads better on `hex`. */
+export function contrastOn(hex: string): string {
   // 0.179 is where dark ink and white meet at the same contrast ratio; above it
   // dark ink reads better, below it white does.
-  return luminance > 0.179 ? "#14161A" : "#FFFFFF";
+  return relativeLuminance(hex) > 0.179 ? "#14161A" : "#FFFFFF";
 }
 
 /** Semantic tone tokens derived from one palette. */

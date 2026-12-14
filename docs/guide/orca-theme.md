@@ -103,6 +103,10 @@ For a status tone: `-soft` is the tint background, `-strong` the text colour on 
 | `--orca-overlay-padding` | 20 | 14 |
 | `--orca-space-1` … `-4` | 4 / 8 / 12 / 16 | 2 / 6 / 8 / 12 |
 
+[DESIGN.md](../../DESIGN.md)'s token block is generated from this code by `bun run design:generate`, so it always lists the built-in default values.
+
+`themeReadabilityWarnings(theme)` returns the WCAG AA contrast problems of a draft theme: each text and fill pair under 4.5:1, with the colours, the ratio and the components that use it. The sysadmin Theme page can show them before publish. They are advice and never block a publish.
+
 Structural sizes — sidebar widths, grids, breakpoints, viewport units — stay in CSS. Density describes control and spacing rhythm, not layout.
 
 ## Color mode
@@ -226,6 +230,7 @@ The `@doublefin/orca-ui` share is `strictVersion: true`, so order matters.
 - Several components don't follow the theme yet; [DESIGN.md](../../DESIGN.md) lists them under Components → Known gaps.
 - `activeTonePalette()` and the internal `toneColor()` read module state, which lags one theme or mode change and is correct only under the singleton share.
 - Density and typography only reach the tokens listed above and the components that consume them; layout CSS is untouched.
+- In DESIGN.md only `body-md`, `body-strong` and `label-md` follow `baseSizePx`; the other type sizes are fixed.
 - A host that skips the bootstrap still works, but the first paint uses the fallback literals until the provider's effect runs.
 - The theme module has no automated tests, per the repository rule; verification is this guide's checklist plus CI.
 - `dist/theme-bootstrap.js` is a raw JavaScript export with no type declarations.

@@ -54,7 +54,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "design:check": "vitest run src/designMd.test.ts",
+    "design:generate": "bun scripts/generate-design-md.ts",
+    "design:check": "vitest run src/designMd.test.ts src/theme/designMd.test.ts src/theme/readability.test.ts",
     "showcase": "vite --config showcase/vite.config.ts",
     "showcase:build": "SHOWCASE_DEPLOY=docs vite build --config showcase/vite.config.ts",
     "prepublishOnly": "bun run typecheck && bun run test && bun run build"

@@ -21,10 +21,14 @@ export {
   alpha,
   applyThemeVars,
   contrastOn,
+  contrastRatio,
   mix,
   themeCssVars,
 } from "./css";
 export type { ThemeVars } from "./css";
+
+export { themeReadabilityWarnings } from "./readability";
+export type { ReadabilityWarning } from "./readability";
 
 export {
   THEME_CACHE_KEY,
